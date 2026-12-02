@@ -50,9 +50,25 @@ npm run dev
 
 Milvus Standalone 2.6.26 和 PyMilvus 2.6.17 按官方兼容表配套。Compose 沿用该版本官方模板的 etcd、MinIO 与 Woodpecker 配置。MySQL、Redis 和 Milvus 的主机端口仅绑定到回环地址，etcd 和 MinIO 留在 Compose 网络中。 [Milvus 版本兼容表](https://milvus.io/docs/v2.6.x/release_notes.md) · [官方 Compose 模板](https://github.com/milvus-io/milvus/releases/download/v2.6.26/milvus-standalone-docker-compose.yml)
 
+## W2 样例迁移与导入
+
+准备好根目录的 `.env` 后，从根目录运行 `docker compose up -d --wait mysql`。再从 `backend/` 运行以下命令。
+
+```powershell
+uv sync --locked --all-groups
+uv run --locked alembic upgrade head
+uv run --locked alembic check
+uv run --locked python -m pipelines.import_catalog --fixture
+uv run --locked python -m pipelines.import_catalog --fixture
+```
+
+空库中第一次导入返回 `created`，第二次返回 `unchanged`。命令输出数据集版本、主键、样例类型和记录数。样例有 3 件构造商品、4 条构造评论，单独存于标记为 `synthetic` 的数据集。
+
+用 `--input <本地文件路径>` 导入同结构的版本化 JSON，格式见[构造样例](backend/pipelines/fixtures/synthetic_pet_catalog.json)。入口接收最多 10 MiB 的单个文件。同一版本绑定源文件 SHA-256，文件内容变化时使用新版本。观测和评论时间需携带时区偏移，入库转换为 UTC。真实样本需具备来源和已核验的使用权限。
+
 ## 自动化验证
 
-在 `backend/` 运行后端检查。最后一条需要先启动真实依赖容器。
+在 `backend/` 运行后端检查。最后一条需要先启动真实依赖容器并对测试库执行迁移，导入用例会写入单独版本的构造样例。
 
 ```powershell
 uv run --locked ruff check .

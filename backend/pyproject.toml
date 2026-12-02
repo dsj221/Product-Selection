@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "GlobalScout AI API"
 requires-python = ">=3.12,<3.13"
 dependencies = [
+    "alembic==1.20.1",
     "asyncmy==0.2.18",
     "fastapi==0.165.0",
     "pydantic>=2,<3",
@@ -32,4 +33,4 @@ select = ["E", "F", "I", "UP", "B"]
 testpaths = ["tests"]
 pythonpath = ["."]
 addopts = "-m 'not integration'"
-markers = ["integration: requires running MySQL, Redis and Milvus services"]
+markers = ["integration: requires real services and, for catalog import, an upgraded MySQL schema"]

@@ -1,4 +1,4 @@
-name: W1 checks
+name: Project checks
 
 on:
   push:
@@ -36,9 +36,14 @@ jobs:
         run: |
           docker compose config --quiet
           docker compose up -d --wait --wait-timeout 180
+      - name: Apply and check MySQL migrations
+        working-directory: backend
+        run: |
+          uv run --locked alembic upgrade head
+          uv run --locked alembic check
       - name: Test real MySQL, Redis and Milvus
         working-directory: backend
-        run: uv run --locked pytest -m integration
+        run: uv run --locked pytest -m integration -rP
       - name: Print service state on failure
         if: failure()
         run: docker compose ps -a

@@ -1,0 +1,65 @@
+{
+  "format_version": 1,
+  "dataset": {
+    "version": "fixture-pet-catalog-v1",
+    "name": "宠物用品构造样例",
+    "source_kind": "synthetic",
+    "license_note": "项目自建，仅用于开发和工程验收。商品与评论均为构造记录。"
+  },
+  "products": [
+    {
+      "platform": "fixture",
+      "marketplace": "US",
+      "platform_product_id": "PET-001",
+      "title": "慢食喂食器 · 样例",
+      "category": "喂食与饮水",
+      "price": "39.95",
+      "currency": "USD",
+      "avg_rating": "4.50",
+      "review_count": 2,
+      "observed_at": "2025-05-03T12:34:56.123456+08:00"
+    },
+    {
+      "platform": "fixture",
+      "marketplace": "CA",
+      "platform_product_id": "PET-001",
+      "title": "慢食喂食器 · 加拿大市场样例",
+      "category": "喂食与饮水",
+      "currency": "CAD"
+    },
+    {
+      "platform": "fixture",
+      "platform_product_id": "PET-002",
+      "title": "宠物梳 · 样例",
+      "category": "清洁与护理",
+      "price": null
+    }
+  ],
+  "reviews": [
+    {
+      "product": {"platform": "fixture", "marketplace": "US", "platform_product_id": "PET-001"},
+      "source_review_id": "REVIEW-001",
+      "rating": "4.0",
+      "content": "The bowl is easy to rinse.",
+      "language": "en",
+      "verified_purchase": false,
+      "reviewed_at": "2025-04-30T08:09:10.654321-04:00"
+    },
+    {
+      "product": {"platform": "fixture", "marketplace": "US", "platform_product_id": "PET-001"},
+      "content": "  清洗方便 🐾\n大颗粒可能卡住。 ",
+      "language": "zh"
+    },
+    {
+      "product": {"platform": "fixture", "marketplace": "CA", "platform_product_id": "PET-001"},
+      "source_review_id": "REVIEW-001",
+      "content": "Le bol est stable.",
+      "language": "fr"
+    },
+    {
+      "product": {"platform": "fixture", "platform_product_id": "PET-002"},
+      "source_review_id": "REVIEW-002",
+      "content": "The handle is comfortable."
+    }
+  ]
+}
