@@ -58,7 +58,7 @@ Dashboard 横幅使用内置 imagegen 生成，交付文件为 `frontend/src/ass
 
 用例核对了主键和商品更新时间保持一致、MySQL 拒绝孤立评论、缺失价格和币种及观测时间保留为 `NULL`、带偏移时间转换为 UTC、评论原文和哈希保持一致，以及冲突文件未覆盖现有版本。本机没有可用的 Docker Engine，本次真实数据库验收在 GitHub Actions 中完成。集成日志有一条来自 W1 readiness 用例的 Starlette `TestClient` 参数弃用提示。 [W2 CI 记录](https://github.com/dsj221/Product-Selection/actions/runs/46836390774)
 
-## W2 · 数据读取与溯源切片 · 2026-12-02
+## W2 · 数据读取与溯源切片验收通过 · 2026-12-02
 
 ### 数据准入核验
 
@@ -68,3 +68,19 @@ Dashboard 横幅使用内置 imagegen 生成，交付文件为 `frontend/src/ass
 | Amazon ESCI | 文档描述两套搜索评测规模，未核实到可用于本阶段的宠物商品与评论快照 | 字段提供商品文本和查询相关性标注，缺少评论及价格观测字段。保留为搜索评测候选，未获取文件，SHA-256 待核实。 [原始仓库字段说明](https://github.com/amazon-science/esci-data#usage) |
 
 本轮使用项目自建的 [宠物用品构造样例](../backend/pipelines/fixtures/synthetic_pet_catalog.json)，数据集版本为 `fixture-pet-catalog-v1`。源文件的 SHA-256 为 `965639741d4e8dbe5f93767c4b2f8218dcd79490ebbffc454ee40528cb1207e7`。文件首次入库前的 Git 记录时间为 2026-12-02 15:45:05（UTC+08:00）。样例未声明数据获取时间，文件中的最新商品观测时间为构造值 `2025-05-03T04:34:56.123456Z`。
+
+### 已交付
+
+- Dashboard 改为从 MySQL 汇总所选版本的商品、评论和类目，商品列表支持分页，详情查询与列表绑定同一版本。直接打开商品详情时可读取该商品所属版本。
+- 三处页面展示数据集名称、版本、来源类型、获取时间和源文件哈希。Dashboard 额外显示最新商品观测，商品详情保留未知价格和时间。MySQL 读取失败时返回 503 并显示重试界面。
+
+### 实际验证
+
+| 检查 | 命令或环境 | 结果 |
+| --- | --- | --- |
+| 后端质量 | `uv run --locked ruff check .`、`uv run --locked ruff format --check .`、`uv run --locked pytest` | Ruff 通过，14 项单测通过 |
+| 前端质量 | `npm run lint`、`npm run test`、`npm run build` | 检查与构建通过，2 项单测通过 |
+| 真实 MySQL API 联调 | CI 中的 `uv run --locked alembic upgrade head`、`uv run --locked alembic check`、`uv run --locked pytest -m integration -rP` | 3 项集成用例通过。API 返回 3 件商品、4 条评论及 2 个类目，数据库哈希与源文件一致 |
+| 浏览器端到端 | CI 中的 `CATALOG_DB_E2E=1 npm run test:e2e` | Chromium 9 项通过。其中 3 项通过真实 FastAPI 和 MySQL 验证 375、1280、1440px 下的版本跳转、分页、溯源和详情空值 |
+
+本机使用 Edge 完成 6 项浏览器检查和列表、详情的视觉检查。真实 MySQL 浏览器用例在 GitHub Actions 执行。真实宠物用品样本仍待授权，当前验收适用于构造版本的工程链路。 [W2 CI 记录](https://github.com/dsj221/Product-Selection/actions/runs/46839168419)
