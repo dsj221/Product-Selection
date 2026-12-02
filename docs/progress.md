@@ -84,3 +84,27 @@ Dashboard 横幅使用内置 imagegen 生成，交付文件为 `frontend/src/ass
 | 浏览器端到端 | CI 中的 `CATALOG_DB_E2E=1 npm run test:e2e` | Chromium 9 项通过。其中 3 项通过真实 FastAPI 和 MySQL 验证 375、1280、1440px 下的版本跳转、分页、溯源和详情空值 |
 
 本机使用 Edge 完成 6 项浏览器检查和列表、详情的视觉检查。真实 MySQL 浏览器用例在 GitHub Actions 执行。真实宠物用品样本仍待授权，当前验收适用于构造版本的工程链路。 [W2 CI 记录](https://github.com/dsj221/Product-Selection/actions/runs/46839168419)
+
+## W3 · 商品混合检索首个切片 · 2026-12-02
+
+### 已交付
+
+- 使用 Milvus Standalone 2.6.26 和 PyMilvus 2.6.17 建立逻辑集合 `product_text_v1`，物理集合按向量版本隔离。dense 字段使用 1024 维向量和 HNSW + COSINE，learned sparse 字段使用 SPARSE_INVERTED_INDEX + IP。两路分别可查，混合查询由 Milvus 的 `RRFRanker` 融合。
+- BGE-M3 编码器使用固定模型修订 `5617a9f61b028005a4858fdac845db406aefb181` 和 FlagEmbedding 1.4.2，一次编码输出归一化 dense 向量和 learned sparse 权重。CPU 依赖通过锁定的可选组 `bge` 安装。 [BGE-M3 模型说明](https://huggingface.co/BAAI/bge-m3)
+- 两路共用同一组参数化过滤，始终限定数据集和向量版本，可按类目、站点、币种和价格区间筛选。价格使用币种最小单位，有价格条件时排除未知价格。通过 `pipelines.product_vectors` 建索引和查询，使用稳定商品 ID 批量写入，并从 MySQL 批量读取命中的原始商品。
+
+### 实际验证
+
+| 检查 | 命令或环境 | 结果 |
+| --- | --- | --- |
+| 本地后端质量 | `uv run --locked ruff check .`、`uv run --locked ruff format --check .`、`uv run --locked pytest` | Ruff 通过，26 项单测通过 |
+| 真实 Milvus 两路召回和过滤 | CI 中的 `uv run --locked pytest -m integration -rP` | 共 5 项集成通过。手工构造向量的 dense 召回 `[1, 3]`，sparse 召回 `[2, 3]`，RRF 首位为 `3`。类目、站点、币种和价格组合过滤仅命中 `[3]`。覆盖异版本隔离、未知价格、upsert、删除和重建 |
+| MySQL → Milvus → MySQL | 同一 CI 集成批次，使用 W2 的 3 件构造商品和确定性测试向量 | 索引与回表通过，核对了来源价格、未知价格和数据版本 |
+| 前端回归 | CI 中的 `npm run lint`、`npm run test`、`npm run build`、`npm run test:e2e` | 代码检查和构建通过，2 项组件测试和 9 项 Chromium E2E 通过 |
+| BGE-M3 CPU 环境 | `uv sync --locked --extra bge` 及可选组导入检查 | 安装和导入通过。本机模型权重下载未完成，直连 Hugging Face 请求超时，真实权重编码待验证 |
+
+本机无 Docker Engine，真实服务验收由 GitHub Actions 执行。召回断言使用了明确标注的手工向量版本 `synthetic-w3-vectors-v1`。本轮验收覆盖检索行为，BGE-M3 的真实召回质量仍需评测。 [构造向量样例](../backend/tests/fixtures/synthetic_product_vectors.json) · [W3 CI 记录](https://github.com/dsj221/Product-Selection/actions/runs/46842380031)
+
+### 后续待办
+
+- 完成固定 BGE-M3 权重的 CPU 编码冒烟，使用真实模型输出验证索引和检索，再按设计推进精排、搜索 API、前端接入和评测基线。真实宠物用品样本沿用 W2 的权限核验流程。
