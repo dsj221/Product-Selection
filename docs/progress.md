@@ -33,7 +33,7 @@
 | 前端运行时依赖审计 | `npm audit --omit=dev --audit-level=high --fetch-retries=0 --fetch-timeout=12000` | npm 报告 0 个漏洞 |
 | Git 与配置检查 | `git diff --check`、忽略规则和凭据格式扫描 | 通过。原始指令和设计文件的 SHA-256 与任务启动时一致 |
 
-Compose 的 `ps` 无法连接本机 Docker Engine 命名管道。真实容器启动和 `pytest -m integration` 尚待运行。GitHub Actions 尚待在远端仓库执行。Playwright 自带 Chromium 在本机下载耗时较长，本轮浏览器检查使用已安装的 Edge，CI 使用 Playwright 自带 Chromium。
+本机 Compose 的 `ps` 无法连接 Docker Engine 命名管道，本机浏览器检查使用已安装的 Edge。提交 `5388a4c` 的 GitHub Actions 已成功启动 Compose 容器，并通过真实 MySQL、Redis 和 Milvus 的 `pytest -m integration`。前端 CI 的 lint、单测和生产构建已通过，Chromium 安装及 E2E 仍在运行。 [W1 GitHub Actions 验收记录](https://github.com/dsj221/Product-Selection/actions/runs/46833392932)
 
 ### 数据来源核对
 
@@ -43,9 +43,8 @@ Dashboard 横幅使用内置 imagegen 生成，交付文件为 `frontend/src/ass
 
 > Use case: stylized-concept. Asset: wide decorative masthead for a premium enterprise SaaS called GlobalScout AI. A three-dimensional globe with geographic continents traced in crisp tiny periwinkle light points and fine latitude lines, with just two understated orbital paths. Wide landscape composition. Globe on the far right with enough top and bottom room for cropping, left two thirds a very dark uniform indigo (#17173c) with lots of quiet negative space for live HTML typography. Midnight indigo and restrained blue-violet only, subtle realistic lighting, polished product-art direction. No text, no letters, no logos, no charts, no statistics, no watermarks.
 
-### W2 待办 · 待确认启动
+### W2 待办 · W1 验收通过后推进
 
-1. 在可用的 Docker 环境完成 W1 依赖联调，确认 MySQL、Redis 和 Milvus 均通过 readiness。
-2. 核验并记录宠物用品样本的使用权限、来源、快照时间与哈希。
-3. 使用 SQLAlchemy 和 Alembic 建立数据集、商品、评论表，实现小样本的幂等导入。
-4. 将 Dashboard 摘要接入真实记录，增加商品列表、详情、来源和版本展示，验证重复导入与缺失字段。
+1. 核验并记录宠物用品样本的使用权限、来源、快照时间与哈希。
+2. 使用 SQLAlchemy 和 Alembic 建立数据集、商品、评论表，实现小样本的幂等导入。
+3. 将 Dashboard 摘要接入真实记录，增加商品列表、详情、来源和版本展示，验证重复导入与缺失字段。

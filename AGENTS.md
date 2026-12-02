@@ -64,11 +64,15 @@
 | W11 | 性能、缓存、响应式、E2E；有余力做轻量模型蒸馏 |
 | W12 | Compose/Nginx 全栈部署、文档、真实实验、演示和简历 |
 
-P0 先完成闭环；不因 P1/P2 阻塞。不得一轮生成所有 12 周代码或大量空文件。每次选一项纵向切片，先确定验收标准，完成后更新 `docs/progress.md`。如数据/API/GPU 不可用，采用小型标注 fixture 或 CPU/可配置 provider，明确未验证部分，不宣称实际效果。
+P0 先完成闭环，P1/P2 按设计优先级推进。不得一轮生成所有 12 周代码或大量空文件。每次选一项纵向切片并先确定验收标准。数据、API 或 GPU 不可用时，采用小型标注 fixture、CPU 或可配置 provider，并记录未验证部分。
+
+- 每个阶段验收通过后，先在 `docs/progress.md` 记录交付项、实际验证结果、遗留问题和下一阶段验收标准，并随该阶段的交付提交。随后按 `docs/GlobalScout_AI_Design.md` 依序推进下一阶段。用户本次指定的边界优先。遇到缺少数据许可、权限或其他实质阻塞时，记录具体影响，并继续可独立完成的工作。
 
 ## 8. 编码、测试与交付规则
 
-- 不覆盖用户已有改动；不要擅自删除文件、清库、重写 Git 历史、推送远端、部署公网或发起付费调用。无权限/网络/依赖时说明 blocker，保留可测试的最小实现。
+- 保留用户已有改动。删除文件、清库、重写 Git 历史、推送到其他远端、部署公网和发起付费调用需要用户授权。权限、网络或依赖不足时，记录阻塞并交付可验证的部分。
+- 每次完成修改并执行适用的验证后，检查暂存差异，自动创建 Git 提交并推送到 `origin` 对应的 GitHub 仓库 `dsj221/Product-Selection`。提交只包含本次任务的变更，提交说明写明所完成的工作。无实际变更时跳过提交。
+- 推送前核对远端和目标分支，推送后核对远端提交。遇到认证、网络或远端历史冲突时保留本地提交并报告情况。用户本次提出的提交、推送或分支要求优先。
 - 先检查现有依赖和官方版本要求；依赖使用 uv.lock/package-lock.json 和固定镜像；配置集中，`.env.example` 仅占位符，密钥本地注入。Python 类型标注、清晰错误、参数化 SQL、结构化日志；Vue JS 组件小而可复用。
 - 计划中的标准命令（W1 实际建立后才可使用）：`cd backend && uv sync --all-groups && uv run ruff check . && uv run pytest`；迁移 `uv run alembic upgrade head`；`cd frontend && npm ci && npm run lint && npm run test && npm run build`；E2E `npm run test:e2e`；基础设施 `docker compose up -d`。不要假称尚未建立的命令已执行。
 - 单测默认不联网、不使用真实付费 LLM；用 deterministic mock/fixture 测算法与边界。Milvus/MySQL/Redis 集成测试单独标记；研究任务 E2E 核查数据真实、SSE、证据、重试与取消；前端 Playwright 验证主要交互及 375/1280/1440px。
