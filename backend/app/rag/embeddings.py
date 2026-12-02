@@ -34,6 +34,11 @@ class EmbeddingPair:
             for token, weight in self.sparse.items()
         ):
             raise ValueError("Expected nonempty, positive learned sparse token weights")
+        # PyMilvus requires float values in sparse row dictionaries.
+        object.__setattr__(self, "dense", tuple(float(value) for value in self.dense))
+        object.__setattr__(
+            self, "sparse", {token: float(weight) for token, weight in self.sparse.items()}
+        )
 
 
 class EmbeddingModel(Protocol):

@@ -5,7 +5,7 @@ from pydantic import ValidationError
 
 from app.config import Settings
 from app.rag.collections import product_vector_id
-from app.rag.embeddings import DENSE_DIMENSION, BgeM3Embedder, EmbeddingUnavailable
+from app.rag.embeddings import DENSE_DIMENSION, BgeM3Embedder, EmbeddingPair, EmbeddingUnavailable
 from app.rag.filters import ProductFilters, minor_units
 
 
@@ -91,6 +91,13 @@ def test_bge_adapter_converts_learned_token_weights() -> None:
     assert len(pair.dense) == 1024
     assert pair.sparse == {7: 0.25}
     assert "bge-m3" in embedder.version
+
+
+def test_numeric_fixture_weights_are_normalized_for_pymilvus() -> None:
+    pair = EmbeddingPair((1,) + (0,) * (DENSE_DIMENSION - 1), {7: 2})
+    assert type(pair.dense[0]) is float
+    assert pair.sparse == {7: 2.0}
+    assert type(pair.sparse[7]) is float
 
 
 def test_bge_adapter_rejects_empty_sparse_output() -> None:
