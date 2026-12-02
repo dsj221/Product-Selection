@@ -95,4 +95,20 @@ npm run test:e2e
 
 对测试库完成迁移和样例导入后，用 `$env:CATALOG_DB_E2E = '1'` 启用真实 MySQL 浏览器用例。Playwright 会同时启动 FastAPI 和 Vite preview。
 
+## W3 商品向量检索
+
+启动 Compose 并按上面的 W2 命令导入构造样例后，在 `backend/` 运行以下命令。BGE-M3 CPU 推理依赖通过可选的 `bge` extra 安装，第一次建索引会获取固定 revision 的模型权重。
+
+```powershell
+uv sync --locked --extra bge
+uv run --locked --extra bge python -m pipelines.product_vectors index --dataset-version fixture-pet-catalog-v1
+uv run --locked --extra bge python -m pipelines.product_vectors search --dataset-version fixture-pet-catalog-v1 --query "自动喂食器" --currency USD --max-price-minor 5000
+```
+
+默认在 Milvus 中用两路 ANN 与 RRF 检索候选。用 `--mode dense` 或 `--mode sparse` 单独查看一路，输出会标注分数类型。可同时传 `--category`、`--marketplace`、`--currency` 及价格范围。价格参数使用该币种的最小单位，例如 USD 的 `5000` 代表 50 美元。价格范围需要指定币种，并排除未知价格。
+
+集合名称绑定模型 revision 和编码配置，商品 ID 按数据版本和编码版本生成。对同一 MySQL 快照重新执行 `index` 会幂等写入。查询前会核对覆盖行数，索引缺失或存在未完成的写入时，命令会提示重新建索引。返回的商品明细从 MySQL 批量取回。
+
+真实 Milvus 集成测试使用明确标注的手工向量和独立测试集合。运行 `uv run --locked pytest -m integration tests/test_product_vectors_integration.py -rP` 即可复验两路召回、RRF 和过滤，测试不下载 BGE-M3 权重。
+
 [项目设计](docs/GlobalScout_AI_Design.md) · [W1 进度与验证记录](docs/progress.md)

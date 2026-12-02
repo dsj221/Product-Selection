@@ -25,6 +25,16 @@ class Settings(BaseSettings):
     milvus_port: int = Field(default=19530, ge=1, le=65535)
     milvus_token: SecretStr = SecretStr("")
     milvus_db: str = "default"
+    milvus_collection_prefix: str = Field(
+        default="globalscout", pattern=r"^[A-Za-z_][A-Za-z0-9_]{0,79}$"
+    )
+    milvus_search_timeout_seconds: float = Field(default=10, gt=0, le=60)
+    milvus_index_timeout_seconds: float = Field(default=60, gt=0, le=300)
+    retrieval_channel_topk: int = Field(default=50, ge=1, le=200)
+    retrieval_fused_topk: int = Field(default=30, ge=1, le=200)
+    retrieval_rrf_k: int = Field(default=60, ge=1, le=500)
+    embedding_max_length: int = Field(default=512, ge=8, le=8192)
+    embedding_batch_size: int = Field(default=8, ge=1, le=64)
     health_timeout_seconds: float = Field(default=2, gt=0, le=10)
 
     @property

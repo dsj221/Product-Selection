@@ -1,0 +1,16 @@
+{
+  "purpose": "Hand-authored synthetic vectors for Milvus retrieval tests only. No BGE-M3 inference or business-quality measurement. Dense prefixes are zero-padded to 1024.",
+  "embedding_version": "synthetic-w3-vectors-v1",
+  "dataset_version": "fixture-w3-pets-v1",
+  "category": "喂食器 \"静音\" \\ 样例",
+  "query": {"dense_prefix": [1, 0], "sparse": {"7": 1}},
+  "products": [
+    {"id": 1, "group": "current", "category": "filter", "marketplace": "US", "currency": "USD", "price_minor": -1, "dense_prefix": [1, 0], "sparse": {"8": 1}},
+    {"id": 2, "group": "current", "category": "玩具", "marketplace": "US", "currency": "USD", "price_minor": 5000, "dense_prefix": [-0.8, 0.6], "sparse": {"7": 3}},
+    {"id": 3, "group": "current", "category": "filter", "marketplace": "US", "currency": "USD", "price_minor": 5000, "dense_prefix": [0.8, 0.6], "sparse": {"7": 2}},
+    {"id": 4, "group": "other", "category": "filter", "marketplace": "US", "currency": "USD", "price_minor": 5000, "dense_prefix": [1, 0], "sparse": {"7": 9}},
+    {"id": 5, "group": "current", "category": "filter", "marketplace": "CA", "currency": "CAD", "price_minor": 5000, "dense_prefix": [-0.6, 0.8], "sparse": {"7": 0.6}},
+    {"id": 6, "group": "current", "category": "filter", "marketplace": "US", "currency": "JPY", "price_minor": 5000, "dense_prefix": [0, 1], "sparse": {"7": 0.5}}
+  ],
+  "expected": {"dense": [1, 3], "sparse": [2, 3], "rrf_top": 3, "filtered": [3]}
+}

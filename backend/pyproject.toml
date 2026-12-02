@@ -6,6 +6,7 @@ requires-python = ">=3.12,<3.13"
 dependencies = [
     "alembic==1.20.1",
     "asyncmy==0.2.18",
+    "babel==2.19.0",
     "fastapi==0.165.0",
     "pydantic>=2,<3",
     "pydantic-settings==2.16.3",
@@ -14,6 +15,21 @@ dependencies = [
     "sqlalchemy>=2.0,<2.1",
     "uvicorn==0.55.0",
 ]
+
+[project.optional-dependencies]
+bge = [
+    "flagembedding==1.4.2",
+    "huggingface-hub>=0.34,<2",
+    "torch>=2.6,<3",
+]
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu", marker = "sys_platform != 'darwin'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
 
 [dependency-groups]
 dev = [

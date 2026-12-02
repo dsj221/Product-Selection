@@ -28,10 +28,39 @@ async def product_page(
         .offset((page - 1) * page_size)
         .limit(page_size)
     )
-    total = await session.scalar(
-        select(func.count(Product.id)).where(Product.dataset_id == dataset_id)
+    return products.all(), await count_products(session, dataset_id)
+
+
+async def product_index_batch(
+    session: AsyncSession, dataset_id: int, after_id: int, limit: int
+) -> Sequence[Product]:
+    rows = await session.scalars(
+        select(Product)
+        .where(Product.dataset_id == dataset_id, Product.id > after_id)
+        .order_by(Product.id)
+        .limit(limit)
     )
-    return products.all(), total or 0
+    return rows.all()
+
+
+async def products_by_id(
+    session: AsyncSession, dataset_id: int, product_ids: Sequence[int]
+) -> dict[int, Product]:
+    if not product_ids:
+        return {}
+    rows = await session.scalars(
+        select(Product)
+        .options(defer(Product.description))
+        .where(Product.dataset_id == dataset_id, Product.id.in_(product_ids))
+    )
+    return {product.id: product for product in rows}
+
+
+async def count_products(session: AsyncSession, dataset_id: int) -> int:
+    return (
+        await session.scalar(select(func.count(Product.id)).where(Product.dataset_id == dataset_id))
+        or 0
+    )
 
 
 async def find_product(
