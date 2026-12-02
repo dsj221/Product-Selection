@@ -43,8 +43,21 @@ Dashboard 横幅使用内置 imagegen 生成，交付文件为 `frontend/src/ass
 
 > Use case: stylized-concept. Asset: wide decorative masthead for a premium enterprise SaaS called GlobalScout AI. A three-dimensional globe with geographic continents traced in crisp tiny periwinkle light points and fine latitude lines, with just two understated orbital paths. Wide landscape composition. Globe on the far right with enough top and bottom room for cropping, left two thirds a very dark uniform indigo (#17173c) with lots of quiet negative space for live HTML typography. Midnight indigo and restrained blue-violet only, subtle realistic lighting, polished product-art direction. No text, no letters, no logos, no charts, no statistics, no watermarks.
 
-## W2 · 已明确首个切片和验收标准
+## W2 · 首个切片验收通过 · 2026-12-02
 
-首个切片是数据集、商品与评论的 SQLAlchemy 模型、Alembic 迁移和幂等导入入口。先用明确标注的构造样例验证迁移、外键和重复导入。在真实 MySQL 中对同一版本连续导入两次，数据行数应一致，缺失价格、币种和观测时间按源数据保留。
+已建立 `datasets`、`products` 和 `reviews` 的 SQLAlchemy 模型与 Alembic 初始迁移 `0001_catalog`。导入命令 `python -m pipelines.import_catalog` 接受本地版本化 JSON 或显式选择的构造样例。每个版本绑定源文件 SHA-256，整组记录在一个事务中写入。同一版本的相同文件重跑时保留原记录，同一版本的不同文件会被拒绝。
 
-真实样本接入前须记录宠物用品样本的使用权限、来源、快照时间与哈希。具备可用样本后，Dashboard、商品列表与详情应能查询已导入记录并显示来源和版本。构造样例的验证结果仅用于工程验收。
+### 实际验证
+
+| 检查 | 命令或环境 | 结果 |
+| --- | --- | --- |
+| 本地后端质量 | `uv run --locked ruff check .`、`uv run --locked ruff format --check .`、`uv run --locked pytest` | Ruff 通过，12 项单测通过 |
+| 本地离线迁移 | `uv run --locked alembic upgrade head --sql` | 成功生成三张表的 MySQL DDL |
+| 真实 MySQL 迁移 | CI 中的 `uv run --locked alembic upgrade head`、`uv run --locked alembic check` | 在 MySQL 8.4.13 成功应用 `0001_catalog`，Alembic 未检测到待生成的变更 |
+| 连续两次实际导入 | CI 中的 `uv run --locked pytest -m integration -rP` | 2 项集成用例通过。两次基于同一合成文件导入，结果为 `created → unchanged`，行数为数据集 `1 → 1`、商品 `3 → 3`、评论 `4 → 4` |
+
+用例核对了主键和商品更新时间保持一致、MySQL 拒绝孤立评论、缺失价格和币种及观测时间保留为 `NULL`、带偏移时间转换为 UTC、评论原文和哈希保持一致，以及冲突文件未覆盖现有版本。本机没有可用的 Docker Engine，本次真实数据库验收在 GitHub Actions 中完成。集成日志有一条来自 W1 readiness 用例的 Starlette `TestClient` 参数弃用提示。 [W2 CI 记录](https://github.com/dsj221/Product-Selection/actions/runs/46836390774)
+
+### W2 后续切片
+
+核验宠物用品真实样本的使用权限，记录来源、快照时间与哈希。具备可用样本后，将 Dashboard、商品列表和详情接入已导入记录，并验证来源与版本展示。当前导入支持不超过 10 MiB 的单文件快照。
