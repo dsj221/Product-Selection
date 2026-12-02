@@ -1,0 +1,28 @@
+{
+  "dataset_version": "fixture-pet-supplies-v1",
+  "source": "项目自建构造样例",
+  "products": [
+    { "id": 1, "category": "喂食与饮水" },
+    { "id": 2, "category": "喂食与饮水" },
+    { "id": 3, "category": "喂食与饮水" },
+    { "id": 4, "category": "清洁与护理" },
+    { "id": 5, "category": "清洁与护理" },
+    { "id": 6, "category": "玩具与训练" },
+    { "id": 7, "category": "玩具与训练" },
+    { "id": 8, "category": "出行用品" }
+  ],
+  "reviews": [
+    { "product_id": 1, "text": "The lid is easy to remove." },
+    { "product_id": 1, "text": "Larger pieces occasionally jam the feeder." },
+    { "product_id": 2, "text": "The water tank is easy to reach." },
+    { "product_id": 3, "text": "The bowl can slide on smooth floors." },
+    { "product_id": 4, "text": "The brush handle feels comfortable." },
+    { "product_id": 4, "text": "Hair gets caught between the bristles." },
+    { "product_id": 5, "text": "The scoop is simple to rinse." },
+    { "product_id": 6, "text": "The toy is hard to grip with wet hands." },
+    { "product_id": 7, "text": "The treat pocket is easy to refill." },
+    { "product_id": 7, "text": "The clip could open wider." },
+    { "product_id": 8, "text": "The strap adjusts in small steps." },
+    { "product_id": 8, "text": "The carrier packs down easily." }
+  ]
+}

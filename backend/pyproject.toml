@@ -1,0 +1,35 @@
+[project]
+name = "globalscout-ai"
+version = "0.1.0"
+description = "GlobalScout AI API"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "asyncmy==0.2.18",
+    "fastapi==0.165.0",
+    "pydantic>=2,<3",
+    "pydantic-settings==2.16.3",
+    "pymilvus==2.6.17",
+    "redis==8.2.0",
+    "sqlalchemy>=2.0,<2.1",
+    "uvicorn==0.55.0",
+]
+
+[dependency-groups]
+dev = [
+    "httpx2==2.17.0",
+    "pytest==9.2.0",
+    "ruff==0.17.6",
+]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-m 'not integration'"
+markers = ["integration: requires running MySQL, Redis and Milvus services"]
