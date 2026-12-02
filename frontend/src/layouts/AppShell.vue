@@ -12,8 +12,13 @@ const route = useRoute()
 const mobileNav = ref(null)
 const desktop = window.matchMedia('(min-width: 768px)')
 
+const isDemo = computed(
+  () =>
+    dashboard.summary?.mode === 'fixture' ||
+    dashboard.summary?.dataset?.source_kind === 'synthetic',
+)
 const dataLabel = computed(() => {
-  if (dashboard.summary?.mode === 'fixture') return '演示数据'
+  if (isDemo.value) return '演示数据'
   if (dashboard.summary?.dataset_version)
     return dashboard.summary.dataset_version
   if (dashboard.summary) return '暂无数据集'
@@ -72,7 +77,8 @@ onBeforeUnmount(() => desktop.removeEventListener('change', closeOnDesktop))
             <span>工作台</span>
             <ChevronRight :size="14" aria-hidden="true" />
             <span aria-current="page">{{
-              route.name === 'dashboard' ? '数据概览' : '未找到页面'
+              route.meta.label ??
+              (route.name === 'dashboard' ? '数据概览' : '未找到页面')
             }}</span>
           </nav>
         </div>
@@ -81,7 +87,7 @@ onBeforeUnmount(() => desktop.removeEventListener('change', closeOnDesktop))
             v-if="route.name === 'dashboard'"
             class="dataset-tag"
             :class="{
-              'dataset-tag--fixture': dashboard.summary?.mode === 'fixture',
+              'dataset-tag--fixture': isDemo,
             }"
           >
             <Database :size="15" aria-hidden="true" />

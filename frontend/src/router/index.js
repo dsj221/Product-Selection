@@ -15,6 +15,18 @@ export default createRouter({
           component: () => import('../views/DashboardView.vue'),
         },
         {
+          path: 'products',
+          name: 'products',
+          meta: { label: '商品中心' },
+          component: () => import('../views/ProductListView.vue'),
+        },
+        {
+          path: 'products/:productId',
+          name: 'product-detail',
+          meta: { label: '商品详情' },
+          component: () => import('../views/ProductDetailView.vue'),
+        },
+        {
           path: ':pathMatch(.*)*',
           name: 'not-found',
           component: () => import('../views/NotFoundView.vue'),

@@ -1,7 +1,10 @@
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy.exc import OperationalError
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import Settings
+from app.db.repositories import catalog
 from app.main import create_app
 from app.services.health import ReadinessService
 
@@ -41,18 +44,48 @@ def test_readiness_contract(
         assert body["error"]["details"] == {"checks": checks}
 
 
-def test_api_dashboard_uses_null_for_unavailable_counts() -> None:
+def test_api_dashboard_uses_null_for_no_available_dataset(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def no_dataset(_session: AsyncSession, _version: str | None) -> None:
+        return None
+
+    monkeypatch.setattr(catalog, "find_dataset", no_dataset)
     with TestClient(create_app(Settings(_env_file=None, data_mode="api"))) as client:
         response = client.get("/api/v1/dashboard/summary")
+        products = client.get("/api/v1/products")
 
     assert response.status_code == 200
     assert response.json() == {
         "mode": "api",
         "dataset_version": None,
         "source": None,
+        "dataset": None,
+        "latest_observed_at": None,
         "counts": {"products": None, "reviews": None, "categories": None, "research_tasks": None},
         "category_coverage": [],
     }
+    assert products.json()["items"] == []
+    assert products.json()["dataset"] is None
+
+
+def test_mysql_failure_returns_503_without_falling_back(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def unavailable(_session: AsyncSession, _version: str | None) -> None:
+        raise OperationalError("private query", {}, RuntimeError("private config"))
+
+    monkeypatch.setattr(catalog, "find_dataset", unavailable)
+    with TestClient(create_app(Settings(_env_file=None, data_mode="api"))) as client:
+        for path in ["/api/v1/dashboard/summary", "/api/v1/products"]:
+            response = client.get(path)
+            assert response.status_code == 503
+            assert response.json()["error"]["code"] == "CATALOG_UNAVAILABLE"
+            assert "private" not in response.text
+
+
+def test_product_pagination_errors_use_public_envelope() -> None:
+    with TestClient(create_app(Settings(_env_file=None, data_mode="api"))) as client:
+        response = client.get("/api/v1/products", params={"page_size": 101})
+
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "VALIDATION_ERROR"
 
 
 def test_fixture_dashboard_returns_labeled_sample_with_consistent_counts() -> None:

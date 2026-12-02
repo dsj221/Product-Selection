@@ -27,7 +27,11 @@ const groups = [
         icon: LayoutDashboard,
         route: { name: 'dashboard' },
       },
-      { label: '商品中心', icon: PackageSearch },
+      {
+        label: '商品中心',
+        icon: PackageSearch,
+        route: { name: 'products' },
+      },
       { label: '竞品分析', icon: GitCompareArrows },
       { label: '评论洞察', icon: MessageSquareText },
     ],

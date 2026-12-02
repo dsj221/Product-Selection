@@ -10,7 +10,7 @@
 
 ## 本地启动
 
-在项目根目录复制环境模板，在 `.env` 中填写 MySQL 普通用户和 root 的不同密码，以及 MinIO 的用户名和密码。`DATA_MODE=api` 显示真实空态。`DATA_MODE=fixture` 显示明确标注的构造样例。
+在项目根目录复制环境模板，在 `.env` 中填写 MySQL 普通用户和 root 的不同密码，以及 MinIO 的用户名和密码。`DATA_MODE=api` 从 MySQL 读取已导入版本，空库显示空态。`DATA_MODE=fixture` 提供 W1 离线 Dashboard 构造样例。
 
 ```powershell
 Copy-Item .env.example .env
@@ -46,7 +46,11 @@ npm run dev
 | --- | --- |
 | `GET /health/live` | 进程存活时返回 200，无外部依赖 |
 | `GET /health/ready` | MySQL `SELECT 1`、Redis `PING`、PyMilvus `list_collections` 均通过时返回 200。任一依赖不可达时返回 503，检查结果在 `error.details.checks` 中 |
-| `GET /api/v1/dashboard/summary` | 返回数据模式、来源、版本、计数和类目覆盖。缺失计数为 `null`，构造样例的模式为 `fixture` |
+| `GET /api/v1/dashboard/summary` | 返回当前数据版本、来源、计数、类目覆盖和最新商品观测时间。空库缺失计数为 `null` |
+| `GET /api/v1/products` | 接受 `page`、`page_size`，返回商品和所属数据版本。默认每页 20 条，上限 100 条 |
+| `GET /api/v1/products/{id}` | 返回商品、已收录评论数和所属数据版本。来源价格和观测时间可以为空 |
+
+上述数据接口均接受可选的 `dataset_version`。默认从可用的 MySQL 快照选取最近导入的真实版本，其次选取最近的构造版本。商品详情直链按商品所属版本查询，显式指定版本时核对其归属。页面标注构造数据的来源类型，数据库读取失败返回 503。
 
 Milvus Standalone 2.6.26 和 PyMilvus 2.6.17 按官方兼容表配套。Compose 沿用该版本官方模板的 etcd、MinIO 与 Woodpecker 配置。MySQL、Redis 和 Milvus 的主机端口仅绑定到回环地址，etcd 和 MinIO 留在 Compose 网络中。 [Milvus 版本兼容表](https://milvus.io/docs/v2.6.x/release_notes.md) · [官方 Compose 模板](https://github.com/milvus-io/milvus/releases/download/v2.6.26/milvus-standalone-docker-compose.yml)
 
@@ -63,6 +67,8 @@ uv run --locked python -m pipelines.import_catalog --fixture
 ```
 
 空库中第一次导入返回 `created`，第二次返回 `unchanged`。命令输出数据集版本、主键、样例类型和记录数。样例有 3 件构造商品、4 条构造评论，单独存于标记为 `synthetic` 的数据集。
+
+以 `DATA_MODE=api` 启动应用后，Dashboard、商品列表及详情会读取导入的样例。页面显示构造样例标记、数据来源、版本及 SHA-256，时间缺失时显示「未知」。验收时可从 Dashboard 的「查看收录商品」进入同一数据版本。
 
 用 `--input <本地文件路径>` 导入同结构的版本化 JSON，格式见[构造样例](backend/pipelines/fixtures/synthetic_pet_catalog.json)。入口接收最多 10 MiB 的单个文件。同一版本绑定源文件 SHA-256，文件内容变化时使用新版本。观测和评论时间需携带时区偏移，入库转换为 UTC。真实样本需具备来源和已核验的使用权限。
 
@@ -86,5 +92,7 @@ npm run build
 npx playwright install --only-shell chromium
 npm run test:e2e
 ```
+
+对测试库完成迁移和样例导入后，用 `$env:CATALOG_DB_E2E = '1'` 启用真实 MySQL 浏览器用例。Playwright 会同时启动 FastAPI 和 Vite preview。
 
 [项目设计](docs/GlobalScout_AI_Design.md) · [W1 进度与验证记录](docs/progress.md)

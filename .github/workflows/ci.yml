@@ -54,6 +54,14 @@ jobs:
   frontend:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    env:
+      MYSQL_PASSWORD: ci-app-${{ github.run_id }}
+      MYSQL_ROOT_PASSWORD: ci-root-${{ github.run_id }}
+      MINIO_ROOT_USER: ciminio
+      MINIO_ROOT_PASSWORD: ci-minio-${{ github.run_id }}
+      UV_PYTHON_PREFERENCE: only-managed
+      DATA_MODE: api
+      CATALOG_DB_E2E: "1"
     defaults:
       run:
         working-directory: frontend
@@ -69,5 +77,21 @@ jobs:
       - run: npm run lint
       - run: npm run test
       - run: npm run build
+      - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+        with:
+          version: "0.13.12"
+      - name: Start MySQL for browser tests
+        working-directory: .
+        run: docker compose up -d --wait --wait-timeout 90 mysql
+      - name: Prepare the synthetic MySQL catalog
+        working-directory: backend
+        run: |
+          uv sync --locked --all-groups
+          uv run --locked alembic upgrade head
+          uv run --locked python -m pipelines.import_catalog --fixture
       - run: npx playwright install --with-deps --only-shell chromium
       - run: npm run test:e2e
+      - name: Stop MySQL
+        if: always()
+        working-directory: .
+        run: docker compose down

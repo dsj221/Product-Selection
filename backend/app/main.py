@@ -1,16 +1,45 @@
+import logging
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from http import HTTPStatus
 from uuid import uuid4
 
 from fastapi import FastAPI, Request, Response
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.ext.asyncio import async_sessionmaker
 from starlette.exceptions import HTTPException
 
 from app.api import health
-from app.api.v1 import dashboard
+from app.api.v1 import catalog, dashboard
 from app.config import Settings
+from app.services.catalog import CatalogNotFound
 from app.services.health import ReadinessService
+
+logger = logging.getLogger(__name__)
+
+
+def api_error(
+    request: Request,
+    status: HTTPStatus,
+    *,
+    code: str | None = None,
+    details: dict | None = None,
+    headers: dict[str, str] | None = None,
+) -> JSONResponse:
+    return JSONResponse(
+        status_code=status,
+        headers=headers,
+        content={
+            "error": {
+                "code": code or status.name,
+                "message": status.phrase,
+                "request_id": request.state.request_id,
+                "details": details or {},
+            }
+        },
+    )
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -19,6 +48,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         app.state.readiness = ReadinessService(config)
+        app.state.mysql_sessions = async_sessionmaker(app.state.readiness.engine)
         try:
             yield
         finally:
@@ -39,22 +69,39 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.exception_handler(HTTPException)
     async def handle_http_error(request: Request, error: HTTPException) -> JSONResponse:
-        status = HTTPStatus(error.status_code)
-        return JSONResponse(
-            status_code=status,
-            headers=error.headers,
-            content={
-                "error": {
-                    "code": status.name,
-                    "message": status.phrase,
-                    "request_id": request.state.request_id,
-                    "details": {},
-                }
+        return api_error(request, HTTPStatus(error.status_code), headers=error.headers)
+
+    @app.exception_handler(RequestValidationError)
+    async def handle_validation_error(
+        request: Request, error: RequestValidationError
+    ) -> JSONResponse:
+        return api_error(
+            request,
+            HTTPStatus.UNPROCESSABLE_ENTITY,
+            code="VALIDATION_ERROR",
+            details={
+                "fields": [
+                    {"location": item["loc"], "code": item["type"]} for item in error.errors()
+                ]
             },
         )
 
+    @app.exception_handler(CatalogNotFound)
+    async def handle_missing_record(request: Request, _error: CatalogNotFound) -> JSONResponse:
+        return api_error(request, HTTPStatus.NOT_FOUND)
+
+    @app.exception_handler(SQLAlchemyError)
+    async def handle_catalog_error(request: Request, error: SQLAlchemyError) -> JSONResponse:
+        logger.warning(
+            "catalog_read_unavailable request_id=%s error=%s",
+            request.state.request_id,
+            type(error).__name__,
+        )
+        return api_error(request, HTTPStatus.SERVICE_UNAVAILABLE, code="CATALOG_UNAVAILABLE")
+
     app.include_router(health.router)
     app.include_router(dashboard.router)
+    app.include_router(catalog.router)
     return app
 
 

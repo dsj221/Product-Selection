@@ -13,6 +13,7 @@ import {
   Telescope,
 } from '@lucide/vue'
 import { computed, defineAsyncComponent, onMounted } from 'vue'
+import DatasetProvenance from '../components/DatasetProvenance.vue'
 import ServiceStatus from '../components/ServiceStatus.vue'
 import { useDashboard } from '../stores/dashboard'
 import { usePreferences } from '../stores/preferences'
@@ -54,6 +55,11 @@ const metrics = [
 ]
 const loading = computed(() => !store.summary && !store.summaryError)
 const coverage = computed(() => store.summary?.category_coverage ?? [])
+const isDemo = computed(
+  () =>
+    store.summary?.mode === 'fixture' ||
+    store.summary?.dataset?.source_kind === 'synthetic',
+)
 const chartSummary = computed(() =>
   coverage.value
     .map(({ category, count }) => `${category} ${count} 件`)
@@ -88,7 +94,7 @@ const chartOption = computed(() => {
     },
     series: [
       {
-        name: '样例商品',
+        name: '商品件数',
         type: 'bar',
         data: coverage.value.map(({ count }) => count),
         barMaxWidth: 14,
@@ -128,9 +134,20 @@ onMounted(() => store.refresh())
       <div class="masthead-copy">
         <h2 id="masthead-title">跨境选品研究工作台</h2>
         <p>默认研究类目为宠物用品。</p>
-        <a class="masthead-link" href="#service-status">
-          查看服务状态 <ArrowDownRight :size="16" aria-hidden="true" />
-        </a>
+        <div class="masthead-actions">
+          <RouterLink
+            v-if="store.summary?.dataset"
+            class="masthead-link"
+            :to="{
+              name: 'products',
+              query: { dataset_version: store.summary.dataset.version },
+            }"
+            >查看收录商品</RouterLink
+          >
+          <a class="masthead-link" href="#service-status">
+            查看服务状态 <ArrowDownRight :size="16" aria-hidden="true" />
+          </a>
+        </div>
       </div>
     </section>
 
@@ -181,11 +198,7 @@ onMounted(() => store.refresh())
             </h2>
             <p>按类目统计当前版本收录的商品数</p>
           </div>
-          <span
-            v-if="store.summary?.mode === 'fixture'"
-            class="chip chip--fixture"
-            >演示数据</span
-          >
+          <span v-if="isDemo" class="chip chip--fixture">演示数据</span>
         </div>
         <div v-if="loading" class="skeleton coverage-skeleton" role="status">
           <span class="sr-only">正在加载覆盖数据</span>
@@ -193,7 +206,7 @@ onMounted(() => store.refresh())
         <figure v-else-if="coverage.length" class="coverage-figure">
           <BaseChart :option="chartOption" />
           <figcaption class="sr-only">
-            当前构造样例中的商品数，{{ chartSummary }}。
+            当前数据版本的商品数，{{ chartSummary }}。
           </figcaption>
         </figure>
         <div v-else class="empty-coverage">
@@ -217,7 +230,12 @@ onMounted(() => store.refresh())
       <ServiceStatus />
     </div>
 
-    <section class="panel provenance" aria-labelledby="provenance-title">
+    <DatasetProvenance
+      v-if="store.summary?.dataset"
+      :dataset="store.summary.dataset"
+      :latest-observed-at="store.summary.latest_observed_at"
+    />
+    <section v-else class="panel provenance" aria-labelledby="provenance-title">
       <span class="provenance-icon"
         ><Database :size="20" aria-hidden="true"
       /></span>
@@ -245,6 +263,11 @@ onMounted(() => store.refresh())
 </template>
 
 <style scoped>
+.masthead-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 .dashboard {
   display: grid;
   gap: 24px;

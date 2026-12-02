@@ -8,9 +8,9 @@ from redis.asyncio import Redis
 from redis.asyncio.retry import Retry
 from redis.backoff import NoBackoff
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.config import Settings
+from app.db.session import create_mysql_engine
 from app.rag.milvus_client import check_milvus
 
 logger = logging.getLogger(__name__)
@@ -21,9 +21,7 @@ class ReadinessService:
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
         timeout = settings.health_timeout_seconds
-        self.engine = create_async_engine(
-            settings.mysql_url, connect_args={"connect_timeout": timeout}, pool_pre_ping=True
-        )
+        self.engine = create_mysql_engine(settings, pooled=True)
         self.redis = Redis(
             host=settings.redis_host,
             port=settings.redis_port,

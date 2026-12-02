@@ -58,6 +58,13 @@ Dashboard 横幅使用内置 imagegen 生成，交付文件为 `frontend/src/ass
 
 用例核对了主键和商品更新时间保持一致、MySQL 拒绝孤立评论、缺失价格和币种及观测时间保留为 `NULL`、带偏移时间转换为 UTC、评论原文和哈希保持一致，以及冲突文件未覆盖现有版本。本机没有可用的 Docker Engine，本次真实数据库验收在 GitHub Actions 中完成。集成日志有一条来自 W1 readiness 用例的 Starlette `TestClient` 参数弃用提示。 [W2 CI 记录](https://github.com/dsj221/Product-Selection/actions/runs/46836390774)
 
-### W2 后续切片
+## W2 · 数据读取与溯源切片 · 2026-12-02
 
-核验宠物用品真实样本的使用权限，记录来源、快照时间与哈希。具备可用样本后，将 Dashboard、商品列表和详情接入已导入记录，并验证来源与版本展示。当前导入支持不超过 10 MiB 的单文件快照。
+### 数据准入核验
+
+| 候选来源 | 已核实的时间信息 | 本项目使用决定 |
+| --- | --- | --- |
+| Amazon Reviews’23 的 `Pet_Supplies` | 2023 年收集。发布页给出的全数据集交互区间为 1996 年 5 月至 2023 年 9 月，宠物子集的具体文件快照时间待核实 | 发布方说明其无法授予许可证。本轮未取得足以覆盖本地使用和展示的授权，未获取文件，SHA-256 待核实。 [数据发布页](https://amazon-reviews-2023.github.io/) · [发布方许可说明](https://huggingface.co/datasets/McAuley-Lab/Amazon-Reviews-2023/discussions/1) |
+| Amazon ESCI | 文档描述两套搜索评测规模，未核实到可用于本阶段的宠物商品与评论快照 | 字段提供商品文本和查询相关性标注，缺少评论及价格观测字段。保留为搜索评测候选，未获取文件，SHA-256 待核实。 [原始仓库字段说明](https://github.com/amazon-science/esci-data#usage) |
+
+本轮使用项目自建的 [宠物用品构造样例](../backend/pipelines/fixtures/synthetic_pet_catalog.json)，数据集版本为 `fixture-pet-catalog-v1`。源文件的 SHA-256 为 `965639741d4e8dbe5f93767c4b2f8218dcd79490ebbffc454ee40528cb1207e7`。文件首次入库前的 Git 记录时间为 2026-12-02 15:45:05（UTC+08:00）。样例未声明数据获取时间，文件中的最新商品观测时间为构造值 `2025-05-03T04:34:56.123456Z`。

@@ -4,11 +4,14 @@ from sqlalchemy.pool import NullPool
 from app.config import Settings
 
 
-def create_mysql_engine(settings: Settings) -> AsyncEngine:
-    # The importer and Alembic run as short-lived commands.
+def create_mysql_engine(settings: Settings, *, pooled: bool = False) -> AsyncEngine:
     return create_async_engine(
         settings.mysql_url,
-        poolclass=NullPool,
+        poolclass=None if pooled else NullPool,
+        pool_pre_ping=pooled,
         hide_parameters=True,
-        connect_args={"init_command": "SET time_zone = '+00:00'"},
+        connect_args={
+            "connect_timeout": settings.health_timeout_seconds,
+            "init_command": "SET time_zone = '+00:00'",
+        },
     )
