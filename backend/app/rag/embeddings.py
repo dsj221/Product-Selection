@@ -8,6 +8,16 @@ from app.config import Settings
 
 BGE_MODEL = "BAAI/bge-m3"
 BGE_REVISION = "5617a9f61b028005a4858fdac845db406aefb181"
+BGE_SNAPSHOT_FILES = (
+    "config.json",
+    "pytorch_model.bin",
+    "sparse_linear.pt",
+    "colbert_linear.pt",
+    "sentencepiece.bpe.model",
+    "special_tokens_map.json",
+    "tokenizer.json",
+    "tokenizer_config.json",
+)
 DENSE_DIMENSION = 1024
 
 
@@ -88,16 +98,7 @@ class BgeM3Embedder:
             snapshot_download(
                 BGE_MODEL,
                 revision=BGE_REVISION,
-                allow_patterns=[
-                    "config.json",
-                    "pytorch_model.bin",
-                    "sparse_linear.pt",
-                    "colbert_linear.pt",
-                    "sentencepiece.bpe.model",
-                    "special_tokens_map.json",
-                    "tokenizer.json",
-                    "tokenizer_config.json",
-                ],
+                allow_patterns=list(BGE_SNAPSHOT_FILES),
             )
         )
         # FlagEmbedding initializes both heads randomly if either head file is missing.

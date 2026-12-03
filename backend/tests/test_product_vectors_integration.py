@@ -23,6 +23,7 @@ from app.rag.collections import (
 from app.rag.embeddings import (
     BGE_MODEL,
     BGE_REVISION,
+    BGE_SNAPSHOT_FILES,
     DENSE_DIMENSION,
     BgeM3Embedder,
     EmbeddingPair,
@@ -215,7 +216,14 @@ def test_bge_cpu_encoding() -> None:
     assert bundle.dataset.source_kind == "synthetic"
     embedder = BgeM3Embedder(Settings())
     pairs = embedder.encode([*(product.title for product in bundle.products), FEEDER_QUERY])
-    snapshot = Path(snapshot_download(BGE_MODEL, revision=BGE_REVISION, local_files_only=True))
+    snapshot = Path(
+        snapshot_download(
+            BGE_MODEL,
+            revision=BGE_REVISION,
+            allow_patterns=list(BGE_SNAPSHOT_FILES),
+            local_files_only=True,
+        )
+    )
     for filename, expected in BGE_WEIGHT_DIGESTS.items():
         with (snapshot / filename).open("rb") as weights:
             assert file_digest(weights, "sha256").hexdigest() == expected, filename
