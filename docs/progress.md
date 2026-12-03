@@ -248,3 +248,25 @@ CI 使用 `uv run --locked --extra bge python -m evaluation.product_retrieval --
 ### 下一阶段验收标准
 
 - 接入可配置的 LLM adapter，使用同一输出结构和原文校验。以独立人工复核的评论标注验证抽取、情感与证据对齐，并记录实际准确率和错误样例。
+
+## W4 · 评论 ABSA 的 LLM 适配器 · 2026-12-03
+
+### 已交付
+
+- 接入可配置的 OpenAI-compatible Chat Completions 适配器和 `pipelines.extract_review_absa` 命令。模型、版本记录、端点、超时、输出 token 上限、评论长度与实例并发从环境配置。配置默认停用。
+- 固定提示词版本 `review-absa-v1`，以独立的用户消息传递未经清洗的原文。返回 JSON 复用 `ReviewAbsaOutput` 与 Python Unicode 原文位置校验。服务错误、格式错误和证据错位有明确错误码。失败时返回错误并结束本次调用。
+
+### 实际验证
+
+| 检查 | 命令或环境 | 结果 |
+| --- | --- | --- |
+| 构造评论协议与标签 | `uv run --locked pytest tests/test_absa_llm.py -q`，以 HTTPX MockTransport 回放 `w4-absa-synthetic-v1` | 36 项通过。8 条评论和 12 段证据通过协议、结构与原文校验，属性和情感逐项匹配参考标注 |
+| 异常与边界 | 同一专项套件 | 验证停用及配置缺失、端点守卫、超时、并发上限、429、服务异常、拒答、截断、空或非法 JSON、超大响应及证据错位。失败用例未返回部分提取结果 |
+| CLI 与真实 HTTP 传输 | 本机回环 HTTP 构造端点，运行 `python -m pipelines.extract_review_absa --stdin` | 8 条评论及 12 段证据通过。模拟拒答、非法 JSON、证据错位均退出 1，并按错误码返回。停用配置退出 1，回环端点未收到请求 |
+| 后端回归 | `uv run --locked ruff check .`、`uv run --locked ruff format --check .`、`uv run --locked pytest` | Ruff 与格式检查通过，105 项单测通过 |
+
+本轮使用预先标注的构造响应。工作区缺少已配置的外部推理端点和凭据，实际服务商兼容性及模型抽取准确率待测。独立标注仍待人工复核。 [配置与复验命令](../README.md#llm-抽取) · [构造评论](../backend/evaluation/fixtures/review_absa_synthetic_v1.json)
+
+### 下一阶段验收标准
+
+- 在有授权的推理端点上用人工复核评论建立抽取及情感基线，记录证据校验通过率、模型错误和实际延迟。评论列表和证据展示复用已校验的输出。

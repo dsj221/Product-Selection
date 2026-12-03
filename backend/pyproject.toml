@@ -8,6 +8,7 @@ dependencies = [
     "asyncmy==0.2.18",
     "babel==2.19.0",
     "fastapi==0.165.0",
+    "httpx2==2.17.0",
     "pydantic>=2,<3",
     "pydantic-settings==2.16.3",
     "pymilvus==2.6.17",
@@ -34,7 +35,6 @@ explicit = true
 
 [dependency-groups]
 dev = [
-    "httpx2==2.17.0",
     "pytest==9.2.0",
     "ruff==0.17.6",
 ]

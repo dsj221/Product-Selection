@@ -1,7 +1,7 @@
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, FiniteFloat, SecretStr
+from pydantic import AnyHttpUrl, Field, FiniteFloat, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL
 
@@ -40,6 +40,15 @@ class Settings(BaseSettings):
     reranker_batch_size: int = Field(default=8, ge=1, le=64)
     reranker_min_score: FiniteFloat | None = None
     health_timeout_seconds: float = Field(default=2, gt=0, le=10)
+    llm_provider: Literal["disabled", "openai_compatible"] = "disabled"
+    llm_base_url: AnyHttpUrl | None = None
+    llm_api_key: SecretStr = SecretStr("")
+    llm_model: str = ""
+    llm_model_version: str = ""
+    llm_timeout_seconds: float = Field(default=30, gt=0, le=120)
+    llm_max_output_tokens: int = Field(default=1024, ge=1, le=4096)
+    llm_max_review_chars: int = Field(default=12000, ge=1, le=20000)
+    llm_max_concurrency: int = Field(default=2, ge=1, le=16)
 
     @property
     def mysql_url(self) -> URL:

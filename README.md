@@ -174,4 +174,16 @@ uv run --locked --extra bge python -m evaluation.product_retrieval --output w3-p
 
 在 `backend/` 运行 `uv run --locked pytest tests/test_review_absa.py -q` 可复验。样例为项目独立构造的评论与参考标注。 [样例文件](backend/evaluation/fixtures/review_absa_synthetic_v1.json)
 
+### LLM 抽取
+
+在项目根目录的本地 `.env` 中显式设置 `LLM_PROVIDER=openai_compatible`、`LLM_BASE_URL`、`LLM_MODEL` 及远端服务的 `LLM_API_KEY`。可用 `LLM_MODEL_VERSION` 记录部署版本。基础 URL 可含版本路径，适配器会追加 `/chat/completions`。配置的模型需支持 JSON 对象模式及 `max_tokens`。远端使用 HTTPS，回环端点允许 HTTP。 [JSON 对象协议](https://api-docs.deepseek.com/guides/json_mode/)
+
+在 `backend/` 通过标准输入传入 UTF-8 评论。以下命令可在 Bash 或 Windows CMD 中运行，文件重定向会保留原文的换行和空格。
+
+```text
+uv run --locked python -m pipelines.extract_review_absa --stdin < review.txt
+```
+
+配置默认停用。超时、输出 token 上限、评论长度及实例并发可在 `.env` 调整。成功输出经原文验证的 `aspects` 与提示词版本。遇到限流、拒答、截断、非 JSON 输出或证据不符时，命令返回错误码和非零退出码。用 `uv run --locked pytest tests/test_absa_llm.py -q` 可在离线环境检查完整的构造响应与异常用例。
+
 [项目设计](docs/GlobalScout_AI_Design.md) · [进度与验证记录](docs/progress.md)
