@@ -6,14 +6,17 @@ from contextlib import contextmanager
 from dataclasses import replace
 from hashlib import file_digest
 from pathlib import Path
+from socket import socket
 from uuid import uuid4
 
 import pytest
+from fastapi.testclient import TestClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import Settings
 from app.db.repositories.catalog import find_dataset
 from app.db.session import create_mysql_engine
+from app.main import create_app
 from app.rag.collections import (
     IndexNotReady,
     ProductIndexRecord,
@@ -28,6 +31,7 @@ from app.rag.embeddings import (
     DENSE_DIMENSION,
     BgeM3Embedder,
     EmbeddingPair,
+    EmbeddingUnavailable,
 )
 from app.rag.filters import ProductFilters
 from app.rag.hybrid_retriever import SearchMode, search_product_vectors
@@ -509,3 +513,141 @@ def test_bge_product_reranking(
     print(f"Negation challenge: {[(row['product']['title'], row['score']) for row in challenge]}")
     print("MySQL filters: US/USD 3995 only; over budget and unknown price: no hits")
     print("Missing reranker snapshot: CLI exit 1, explicit error, no fallback output")
+
+
+@pytest.mark.integration
+@pytest.mark.model_weights
+def test_bge_product_search_api(monkeypatch: pytest.MonkeyPatch) -> None:
+    fixture = Path(__file__).with_name("fixtures") / "synthetic_reranker_catalog.json"
+    bundle, checksum = load_bundle(fixture)
+    other_bundle, other_checksum = load_bundle(FIXTURE_PATH)
+    version, other_version = bundle.dataset.version, other_bundle.dataset.version
+    path = "/api/v1/products/search"
+    payload = {
+        "query": "Which bowl has raised maze ridges that divide kibble into small pockets?",
+        "dataset_version": version,
+        "page_size": 1,
+    }
+    exact_price = {
+        "category": "Feeding",
+        "marketplace": "US",
+        "currency": "USD",
+        "min_price_minor": 3995,
+        "max_price_minor": 3995,
+    }
+
+    async def populate(index: ProductVectorIndex, embedder: BgeM3Embedder) -> None:
+        await run_import(bundle, checksum)
+        await run_import(other_bundle, other_checksum)
+        engine = create_mysql_engine(index.settings)
+        try:
+            async with AsyncSession(engine) as session:
+                for snapshot in (version, other_version):
+                    dataset = await find_dataset(session, snapshot)
+                    assert dataset is not None
+                    assert await index_product_snapshot(session, dataset, index, embedder) == 3
+        finally:
+            await engine.dispose()
+
+    def assert_error(client: TestClient, status: int, code: str, **overrides: object) -> None:
+        response = client.post(path, json={**payload, **overrides})
+        assert response.status_code == status, response.text
+        error = response.json()["error"]
+        assert error["code"] == code
+        assert error["request_id"] == response.headers["X-Request-ID"]
+        assert error["details"] == {}
+        assert "internal-only" not in response.text
+
+    def broken_embedding(*_args: object) -> None:
+        raise EmbeddingUnavailable("internal-only")
+
+    def broken_reranker(*_args: object) -> None:
+        raise RerankerUnavailable("internal-only")
+
+    embedder = BgeM3Embedder(Settings())
+    with temporary_index(embedder.version, channel_topk=3, final_topk=2) as index:
+        asyncio.run(populate(index, embedder))
+        settings = index.settings
+        app = create_app(settings)
+        with TestClient(app) as client:
+            pages = []
+            for page in (1, 2, 3):
+                response = client.post(path, json={**payload, "page": page})
+                assert response.status_code == 200, response.text
+                body = response.json()
+                assert body["dataset_version"] == body["dataset"]["version"] == version
+                assert body["dataset"]["source_kind"] == "synthetic"
+                assert body["dataset"]["checksum"] == checksum
+                assert body["embedding_version"] == embedder.version
+                assert RERANKER_REVISION in body["reranker_version"]
+                assert body["score_type"] == "cross_encoder_logit"
+                assert (body["page"], body["page_size"], body["total"]) == (page, 1, 2)
+                pages.append(body["items"])
+            first, second = pages[0][0], pages[1][0]
+            assert first["product"]["title"] == "Maze puzzle bowl · Synthetic"
+            assert second["product"]["title"] == "Automatic dog feeder for dry kibble · Synthetic"
+            assert first["score"] > second["score"]
+            assert pages[2] == []
+
+            filtered = client.post(path, json={**payload, "filters": exact_price})
+            assert filtered.status_code == 200, filtered.text
+            assert [item["product"] for item in filtered.json()["items"]] == [first["product"]]
+            assert first["product"]["price"] == "39.95"
+            empty = client.post(
+                path,
+                json={
+                    **payload,
+                    "filters": {"marketplace": "CA", "currency": "CAD", "max_price_minor": 5000},
+                },
+            )
+            assert empty.status_code == 200, empty.text
+            assert empty.json()["items"] == [] and empty.json()["total"] == 0
+
+            other = client.post(
+                path,
+                json={
+                    **payload,
+                    "dataset_version": other_version,
+                    "query": "宠物梳",
+                    "filters": {"category": "清洁与护理"},
+                },
+            )
+            assert other.status_code == 200, other.text
+            assert other.json()["dataset"]["checksum"] == other_checksum
+            assert other.json()["items"][0]["product"]["title"] == "宠物梳 · 样例"
+            assert_error(client, 404, "NOT_FOUND", dataset_version=f"{version}-missing")
+            with monkeypatch.context() as patch:
+                patch.setattr(BgeM3Embedder, "encode", broken_embedding)
+                assert_error(client, 503, "EMBEDDING_UNAVAILABLE")
+            with monkeypatch.context() as patch:
+                patch.setattr(BgeReranker, "score", broken_reranker)
+                assert_error(client, 503, "RERANKER_UNAVAILABLE")
+
+        no_index = settings.model_copy(
+            update={"milvus_collection_prefix": f"{settings.milvus_collection_prefix}_absent"}
+        )
+        with TestClient(create_app(no_index)) as client:
+            assert_error(client, 503, "SEARCH_INDEX_NOT_READY")
+        # Reserve a loopback port without listening. Keep the real services up for the suite.
+        with socket() as unavailable:
+            unavailable.bind(("127.0.0.1", 0))
+            port = unavailable.getsockname()[1]
+            no_milvus = settings.model_copy(
+                update={"milvus_port": port, "milvus_search_timeout_seconds": 1}
+            )
+            with TestClient(create_app(no_milvus)) as client:
+                assert_error(client, 503, "MILVUS_UNAVAILABLE")
+            no_mysql = settings.model_copy(update={"mysql_port": port})
+            with TestClient(create_app(no_mysql)) as client:
+                assert_error(client, 503, "CATALOG_UNAVAILABLE")
+
+    print(
+        "Product search API: 2 synthetic versions, "
+        f"page 1 {first['product']['title']} ({first['score']:.4f}), "
+        f"page 2 {second['product']['title']} ({second['score']:.4f}), "
+        "page 3 empty/total 2, USD 3995 one hit, unknown price zero hits"
+    )
+    print(
+        "API error envelopes: unknown version 404; "
+        "MySQL/Milvus connection failures, missing index, embedding/reranker failures 503"
+    )

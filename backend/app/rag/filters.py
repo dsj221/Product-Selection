@@ -43,10 +43,9 @@ def minor_units(price: Decimal | None, currency: str | None) -> int:
     return int(amount)
 
 
-class ProductFilters(BaseModel):
+class ProductFilterFields(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    dataset_version: Version
     category: Category | None = None
     marketplace: Marketplace | None = None
     currency: Currency | None = None
@@ -68,6 +67,10 @@ class ProductFilters(BaseModel):
         ):
             raise ValueError("Minimum price exceeds maximum price")
         return self
+
+
+class ProductFilters(ProductFilterFields):
+    dataset_version: Version
 
     def expression(self, embedding_version: str) -> tuple[str, dict[str, FilterValue]]:
         terms = ["dataset_version == {dataset_version}", "embedding_version == {embedding_version}"]

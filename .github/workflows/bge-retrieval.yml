@@ -8,6 +8,8 @@ on:
       - .github/workflows/bge-retrieval.yml
       - backend/app/rag/**
       - backend/app/services/product_search.py
+      - backend/app/api/v1/catalog.py
+      - backend/app/schemas/product_search.py
       - backend/pipelines/fixtures/synthetic_pet_catalog.json
       - backend/pipelines/product_vectors.py
       - backend/tests/fixtures/synthetic_reranker_catalog.json
@@ -58,6 +60,11 @@ jobs:
       - name: Verify CPU reranking of real Milvus and MySQL candidates
         working-directory: backend
         run: uv run --locked --extra bge pytest -m model_weights -k product_reranking -rP
+      - name: Test product search API with real services and model weights
+        working-directory: backend
+        env:
+          HF_HUB_OFFLINE: "1"
+        run: uv run --locked --extra bge pytest -m model_weights -k product_search_api -rP
       - name: Print service state on failure
         if: failure()
         run: docker compose ps -a

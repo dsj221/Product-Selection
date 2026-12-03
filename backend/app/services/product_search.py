@@ -2,16 +2,21 @@ import asyncio
 from collections.abc import Sequence
 from decimal import ROUND_HALF_UP
 
+from pymilvus.exceptions import MilvusException
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import Settings
 from app.db.models import Dataset, Product
 from app.db.repositories import catalog
-from app.rag.collections import ProductIndexRecord, ProductVector, ProductVectorIndex
-from app.rag.embeddings import ProductEmbedder
+from app.rag.collections import IndexNotReady, ProductIndexRecord, ProductVector, ProductVectorIndex
+from app.rag.embeddings import BgeM3Embedder, EmbeddingUnavailable, ProductEmbedder
 from app.rag.filters import CURRENCIES, ProductFilters, minor_units
 from app.rag.hybrid_retriever import ProductHit, SearchMode, search_product_vectors
-from app.rag.reranker import ProductReranker
-from app.schemas.catalog import ProductItem, as_utc
+from app.rag.milvus_client import connect_milvus
+from app.rag.reranker import BgeReranker, ProductReranker, RerankerUnavailable
+from app.schemas.catalog import DatasetProvenance, ProductItem, as_utc
+from app.schemas.product_search import ProductSearchPage, ProductSearchRequest
+from app.services.catalog import CatalogNotFound
 
 INDEX_BATCH_SIZE = 128
 
@@ -161,3 +166,70 @@ async def search_product_snapshot(
         top_k=index.settings.retrieval_final_topk,
         min_score=index.settings.reranker_min_score,
     )
+
+
+class ProductSearchUnavailable(RuntimeError):
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.code = code
+
+
+class ProductSearchService:
+    def __init__(self, settings: Settings) -> None:
+        self.settings = settings
+        self._embedder = BgeM3Embedder(settings)
+        self._reranker = BgeReranker(settings)
+        self._index: ProductVectorIndex | None = None
+        self._lock = asyncio.Lock()
+
+    def _connect_index(self) -> ProductVectorIndex:
+        client = connect_milvus(self.settings, timeout=self.settings.milvus_search_timeout_seconds)
+        return ProductVectorIndex(client, self.settings, self._embedder.version)
+
+    async def close(self) -> None:
+        if self._index is not None:
+            await asyncio.to_thread(self._index.client.close)
+
+    async def search(
+        self, session: AsyncSession, request: ProductSearchRequest
+    ) -> ProductSearchPage:
+        if self.settings.data_mode == "fixture":
+            raise ProductSearchUnavailable("SEARCH_REQUIRES_API_MODE")
+        # Share the lazy models and limit simultaneous CPU inference within this process.
+        async with self._lock:
+            dataset = await catalog.find_dataset(session, request.dataset_version)
+            if dataset is None:
+                raise CatalogNotFound
+            try:
+                if self._index is None:
+                    self._index = await asyncio.to_thread(self._connect_index)
+                hits = await search_product_snapshot(
+                    session,
+                    dataset,
+                    self._index,
+                    self._embedder,
+                    request.scoped_filters(),
+                    request.query,
+                    "hybrid",
+                    reranker=self._reranker,
+                )
+            except IndexNotReady as exc:
+                raise ProductSearchUnavailable("SEARCH_INDEX_NOT_READY") from exc
+            except MilvusException as exc:
+                raise ProductSearchUnavailable("MILVUS_UNAVAILABLE") from exc
+            except EmbeddingUnavailable as exc:
+                raise ProductSearchUnavailable("EMBEDDING_UNAVAILABLE") from exc
+            except RerankerUnavailable as exc:
+                raise ProductSearchUnavailable("RERANKER_UNAVAILABLE") from exc
+
+            offset = (request.page - 1) * request.page_size
+            return ProductSearchPage(
+                dataset_version=dataset.version,
+                dataset=DatasetProvenance.from_record(dataset),
+                embedding_version=self._embedder.version,
+                reranker_version=self._reranker.version,
+                items=hits[offset : offset + request.page_size],
+                total=len(hits),
+                page=request.page,
+                page_size=request.page_size,
+            )

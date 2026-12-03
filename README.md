@@ -48,9 +48,10 @@ npm run dev
 | `GET /health/ready` | MySQL `SELECT 1`、Redis `PING`、PyMilvus `list_collections` 均通过时返回 200。任一依赖不可达时返回 503，检查结果在 `error.details.checks` 中 |
 | `GET /api/v1/dashboard/summary` | 返回当前数据版本、来源、计数、类目覆盖和最新商品观测时间。空库缺失计数为 `null` |
 | `GET /api/v1/products` | 接受 `page`、`page_size`，返回商品和所属数据版本。默认每页 20 条，上限 100 条 |
+| `POST /api/v1/products/search` | 在指定数据版本内执行混合召回和精排，返回带分数的商品和分页信息 |
 | `GET /api/v1/products/{id}` | 返回商品、已收录评论数和所属数据版本。来源价格和观测时间可以为空 |
 
-上述数据接口均接受可选的 `dataset_version`。默认从可用的 MySQL 快照选取最近导入的真实版本，其次选取最近的构造版本。商品详情直链按商品所属版本查询，显式指定版本时核对其归属。页面标注构造数据的来源类型，数据库读取失败返回 503。
+上述读取接口接受可选的 `dataset_version`。默认从可用的 MySQL 快照选取最近导入的真实版本，其次选取最近的构造版本。商品详情直链按商品所属版本查询，显式指定版本时核对其归属。搜索请求必须填入数据版本。页面标注构造数据的来源类型，数据库读取失败返回 503。
 
 Milvus Standalone 2.6.26 和 PyMilvus 2.6.17 按官方兼容表配套。Compose 沿用该版本官方模板的 etcd、MinIO 与 Woodpecker 配置。MySQL、Redis 和 Milvus 的主机端口仅绑定到回环地址，etcd 和 MinIO 留在 Compose 网络中。 [Milvus 版本兼容表](https://milvus.io/docs/v2.6.x/release_notes.md) · [官方 Compose 模板](https://github.com/milvus-io/milvus/releases/download/v2.6.26/milvus-standalone-docker-compose.yml)
 
@@ -117,12 +118,34 @@ uv run --locked --extra bge python -m pipelines.product_vectors search --mode re
 
 集合名称绑定模型 revision 和编码配置，商品 ID 按数据版本和编码版本生成。对同一 MySQL 快照重新执行 `index` 会幂等写入。查询前会核对覆盖行数，索引缺失或存在未完成的写入时，命令会提示重新建索引。返回的商品明细从 MySQL 批量取回。
 
-常规集成测试使用明确标注的手工向量和独立测试集合，可以离线复验两路召回、RRF 和过滤。固定模型权重用以下命令验证。第一条仅需 CPU 和权重缓存或 Hugging Face 访问。后两条需要已迁移的测试 MySQL 和运行中的 Milvus，会导入构造商品并建立独立测试集合。
+### 商品搜索 API
+
+按上面的命令启动 Compose、导入并索引构造版本，然后在 `backend/` 以 `uv run --locked --extra bge uvicorn app.main:app` 启动服务。设置 `DATA_MODE=api` 即可查询已导入的构造版本。
+
+```powershell
+$body = @{
+  query = '慢食喂食器'
+  dataset_version = 'fixture-pet-catalog-v1'
+  filters = @{ marketplace = 'US'; currency = 'USD'; max_price_minor = 5000 }
+  page = 1
+  page_size = 20
+} | ConvertTo-Json
+Invoke-RestMethod -Uri 'http://127.0.0.1:8000/api/v1/products/search' -Method Post -ContentType 'application/json; charset=utf-8' -Body $body
+```
+
+可选筛选支持 `category`、`marketplace`、`currency`、`min_price_minor` 和 `max_price_minor`。响应给出数据来源、模型版本及精排分数。分页在整个精排结果排序后执行，`total` 是最终 TopK 内的命中数。有效搜索无命中时返回 200、`items: []` 和 `total: 0`。超过最后一页时保留命中总数并返回空数组。
+
+无效请求返回 `422 VALIDATION_ERROR`，未知数据版本返回 `404 NOT_FOUND`。依赖故障返回 503，可按 `error.code` 区分 `CATALOG_UNAVAILABLE`、`MILVUS_UNAVAILABLE`、`SEARCH_INDEX_NOT_READY`、`EMBEDDING_UNAVAILABLE` 和 `RERANKER_UNAVAILABLE`。离线 Dashboard 模式的搜索请求返回 `503 SEARCH_REQUIRES_API_MODE`。
+
+### 检索验收
+
+常规集成测试使用明确标注的手工向量和独立测试集合，可以离线复验两路召回、RRF 和过滤。固定模型权重用以下命令验证。第一条仅需 CPU 和权重缓存或 Hugging Face 访问。其余命令需要已迁移的测试 MySQL 和运行中的 Milvus，会导入构造商品并建立独立测试集合。
 
 ```powershell
 uv run --locked --extra bge pytest -m model_weights -k cpu_encoding -rP
 uv run --locked --extra bge pytest -m model_weights -k product_retrieval -rP
 uv run --locked --extra bge pytest -m model_weights -k product_reranking -rP
+uv run --locked --extra bge pytest -m model_weights -k product_search_api -rP
 ```
 
 CPU 用例核对模型权重 SHA-256、FP32、dense 维度和 learned sparse 输出。检索与精排用例验证同一快照重复建索引、两路召回、RRF 分数、价格边界、精排 TopK 和模型错误。GitHub Actions 中可手动运行 **BGE-M3 CPU and Milvus** 工作流。

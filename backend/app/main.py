@@ -16,6 +16,7 @@ from app.api.v1 import catalog, dashboard
 from app.config import Settings
 from app.services.catalog import CatalogNotFound
 from app.services.health import ReadinessService
+from app.services.product_search import ProductSearchService, ProductSearchUnavailable
 
 logger = logging.getLogger(__name__)
 
@@ -49,10 +50,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         app.state.readiness = ReadinessService(config)
         app.state.mysql_sessions = async_sessionmaker(app.state.readiness.engine)
+        app.state.product_search = ProductSearchService(config)
         try:
             yield
         finally:
-            await app.state.readiness.close()
+            try:
+                await app.state.product_search.close()
+            finally:
+                await app.state.readiness.close()
 
     app = FastAPI(title="GlobalScout AI", version="0.1.0", lifespan=lifespan)
     app.state.settings = config
@@ -98,6 +103,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             type(error).__name__,
         )
         return api_error(request, HTTPStatus.SERVICE_UNAVAILABLE, code="CATALOG_UNAVAILABLE")
+
+    @app.exception_handler(ProductSearchUnavailable)
+    async def handle_search_error(
+        request: Request, error: ProductSearchUnavailable
+    ) -> JSONResponse:
+        logger.warning(
+            "product_search_unavailable request_id=%s code=%s error=%s",
+            request.state.request_id,
+            error.code,
+            type(error.__cause__).__name__,
+        )
+        return api_error(request, HTTPStatus.SERVICE_UNAVAILABLE, code=error.code)
 
     app.include_router(health.router)
     app.include_router(dashboard.router)

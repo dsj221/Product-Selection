@@ -4,6 +4,8 @@ from fastapi import APIRouter, Path, Query, Request
 
 from app.api.catalog_deps import CatalogSession, DatasetVersion
 from app.schemas.catalog import ProductDetailResponse, ProductPage
+from app.schemas.errors import ApiErrorResponse
+from app.schemas.product_search import ProductSearchPage, ProductSearchRequest
 from app.services.catalog import CatalogNotFound, get_product, get_products
 
 router = APIRouter(prefix="/api/v1/products", tags=["products"])
@@ -20,6 +22,23 @@ async def list_products(
     if request.app.state.settings.data_mode == "fixture":
         return ProductPage(mode="fixture", page=page, page_size=page_size)
     return await get_products(session, dataset_version, page, page_size)
+
+
+@router.post(
+    "/search",
+    response_model=ProductSearchPage,
+    responses={
+        404: {"model": ApiErrorResponse, "description": "Unknown data version"},
+        422: {"model": ApiErrorResponse, "description": "Invalid search parameters"},
+        503: {"model": ApiErrorResponse, "description": "Search dependency unavailable"},
+    },
+)
+async def search_products(
+    request: Request,
+    payload: ProductSearchRequest,
+    session: CatalogSession,
+) -> ProductSearchPage:
+    return await request.app.state.product_search.search(session, payload)
 
 
 @router.get("/{product_id}", response_model=ProductDetailResponse)

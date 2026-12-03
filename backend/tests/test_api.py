@@ -115,3 +115,37 @@ def test_unknown_http_route_uses_error_envelope() -> None:
     assert response.status_code == 404
     assert response.json()["error"]["code"] == "NOT_FOUND"
     assert response.json()["error"]["request_id"] == response.headers["X-Request-ID"]
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"query": "maze bowl"},
+        {"query": " \t", "dataset_version": "fixture-v1"},
+        {"query": "maze bowl", "dataset_version": "宠" * 43},
+        {"query": "maze bowl", "dataset_version": "fixture-v1", "page_size": 101},
+        {"query": "maze bowl", "dataset_version": "fixture-v1", "page": "2"},
+        {"query": "maze bowl", "dataset_version": "fixture-v1", "filters": {"unknown": "value"}},
+        {"query": "maze bowl", "dataset_version": "fixture-v1", "filters": {"max_price_minor": 10}},
+    ],
+)
+def test_search_rejects_invalid_requests(payload: dict) -> None:
+    with TestClient(create_app(Settings(_env_file=None))) as client:
+        response = client.post("/api/v1/products/search", json=payload)
+
+    assert response.status_code == 422
+    error = response.json()["error"]
+    assert error["code"] == "VALIDATION_ERROR"
+    assert error["request_id"] == response.headers["X-Request-ID"]
+    assert error["details"]["fields"][0]["location"][0] == "body"
+
+
+def test_search_reports_unavailable_in_offline_dashboard_mode() -> None:
+    with TestClient(create_app(Settings(_env_file=None, data_mode="fixture"))) as client:
+        response = client.post(
+            "/api/v1/products/search",
+            json={"query": "maze bowl", "dataset_version": "fixture-v1"},
+        )
+
+    assert response.status_code == 503
+    assert response.json()["error"]["code"] == "SEARCH_REQUIRES_API_MODE"
