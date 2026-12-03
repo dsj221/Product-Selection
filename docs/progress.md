@@ -155,3 +155,26 @@ Dashboard 横幅使用内置 imagegen 生成，交付文件为 `frontend/src/ass
 ### 下一阶段验收标准
 
 - 搜索 API 复用召回与精排服务，验收版本、筛选、排序、空结果与依赖错误契约。随后接入搜索界面，并用独立标注样本测量精排效果。真实宠物用品样本仍待授权。
+
+## W3 · 商品搜索 API 验收 · 2026-12-03
+
+### 已交付
+
+- `POST /api/v1/products/search` 接受查询、显式数据版本、结构化筛选及分页参数。复用 BGE-M3、Milvus RRF、MySQL 批量回表和 BGE-Reranker-v2-m3 CPU 精排。响应携带数据来源、SHA-256、模型版本和 `cross_encoder_logit`。
+- 排序完成后分页，`total` 表示最终 TopK 内的命中数。未知数据版本和依赖故障使用统一错误响应及请求 ID。
+
+### 实际验证
+
+| 检查 | 命令或环境 | 结果 |
+| --- | --- | --- |
+| 版本与溯源 | CI 中的 `uv run --locked --extra bge pytest -m model_weights -k product_search_api -rP`，FastAPI 测试客户端、真实 MySQL 和 Milvus、固定 CPU 权重 | 1 项通过。两个构造版本 `fixture-w3-reranker-pets-v1` 和 `fixture-pet-catalog-v1` 共用集合，按版本返回各自的商品和文件哈希，标记为 `synthetic`。未知版本返回 `404 NOT_FOUND` |
+| 排序与分页 | 同一 API 用例，TopK 为 2、每页 1 条 | 第一页为迷宫碗（logit 3.0203），第二页为定时喂食器（−6.8890），第三页为空，三页 `total` 均为 2 |
+| 过滤与空结果 | 同一 API 用例 | 类目 `Feeding`、美国站、USD、3995 美分的精确范围只返回迷宫碗。加拿大站未知价格的样例在给定价格上限时被排除，返回 200、空数组和 `total: 0` |
+| 依赖错误 | 同一 API 用例，向不监听的端口发起真实连接、访问缺失集合、注入模型异常 | 核验 503 及 `CATALOG_UNAVAILABLE`、`MILVUS_UNAVAILABLE`、`SEARCH_INDEX_NOT_READY`、`EMBEDDING_UNAVAILABLE`、`RERANKER_UNAVAILABLE`。响应请求 ID 与响应头一致 |
+| 校验与回归 | 本机 Ruff、`uv run --locked pytest`、OpenAPI 和 `actionlint`，GitHub Actions | 35 项后端单测、5 项常规服务集成和 4 项固定模型验收通过，前端任务通过。单测覆盖 422 参数校验和离线 Dashboard 模式下的 503。OpenAPI 文档声明 200、404、422 和 503 |
+
+本机无 Docker Engine，真实依赖与固定权重的 API 验收在 GitHub Actions 完成。构造样例用于验证 API 契约。真实样本授权和独立相关性评测仍待推进，上一切片记录的否定描述误判仍是评测用例。 [搜索 API 及复验命令](../README.md#商品搜索-api) · [真实模型与 API 验收](https://github.com/dsj221/Product-Selection/actions/runs/47015150590) · [常规回归](https://github.com/dsj221/Product-Selection/actions/runs/47015150872)
+
+### 下一阶段验收标准
+
+- 商品中心接入搜索 API，在选定数据版本下验证搜索和筛选、分页、结果来源与分数、加载、空态、故障重试以及桌面和移动端布局。
