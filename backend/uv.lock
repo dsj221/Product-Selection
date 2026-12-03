@@ -295,6 +295,7 @@ bge = [
     { name = "huggingface-hub" },
     { name = "torch", version = "2.15.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform == 'darwin'" },
     { name = "torch", version = "2.15.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "sys_platform != 'darwin'" },
+    { name = "transformers" },
 ]
 
 [package.dev-dependencies]
@@ -319,6 +320,7 @@ requires-dist = [
     { name = "sqlalchemy", specifier = ">=2.0,<2.1" },
     { name = "torch", marker = "sys_platform == 'darwin' and extra == 'bge'", specifier = ">=2.6,<3" },
     { name = "torch", marker = "sys_platform != 'darwin' and extra == 'bge'", specifier = ">=2.6,<3", index = "https://download.pytorch.org/whl/cpu" },
+    { name = "transformers", marker = "extra == 'bge'", specifier = "==5.24.1" },
     { name = "uvicorn", specifier = "==0.55.0" },
 ]
 provides-extras = ["bge"]

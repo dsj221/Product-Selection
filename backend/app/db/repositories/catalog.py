@@ -44,15 +44,18 @@ async def product_index_batch(
 
 
 async def products_by_id(
-    session: AsyncSession, dataset_id: int, product_ids: Sequence[int]
+    session: AsyncSession,
+    dataset_id: int,
+    product_ids: Sequence[int],
+    *,
+    include_description: bool = False,
 ) -> dict[int, Product]:
     if not product_ids:
         return {}
-    rows = await session.scalars(
-        select(Product)
-        .options(defer(Product.description))
-        .where(Product.dataset_id == dataset_id, Product.id.in_(product_ids))
-    )
+    query = select(Product).where(Product.dataset_id == dataset_id, Product.id.in_(product_ids))
+    if not include_description:
+        query = query.options(defer(Product.description))
+    rows = await session.scalars(query)
     return {product.id: product for product in rows}
 
 

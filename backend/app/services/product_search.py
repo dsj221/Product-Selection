@@ -10,18 +10,23 @@ from app.rag.collections import ProductIndexRecord, ProductVector, ProductVector
 from app.rag.embeddings import ProductEmbedder
 from app.rag.filters import CURRENCIES, ProductFilters, minor_units
 from app.rag.hybrid_retriever import ProductHit, SearchMode, search_product_vectors
+from app.rag.reranker import ProductReranker
 from app.schemas.catalog import ProductItem, as_utc
 
 INDEX_BATCH_SIZE = 128
 
 
-def product_index_record(product: Product, version: str) -> ProductIndexRecord:
-    # Truncate only preview text. An out-of-schema filter value must fail indexing.
-    content = "\n".join(
+def _product_text(product: Product) -> str:
+    return "\n".join(
         value
         for value in (product.title, product.brand, product.category, product.description)
         if value
     )
+
+
+def product_index_record(product: Product, version: str) -> ProductIndexRecord:
+    # Truncate only preview text. An out-of-schema filter value must fail indexing.
+    content = _product_text(product)
     rating = product.avg_rating
     return ProductIndexRecord(
         product_id=product.id,
@@ -85,13 +90,42 @@ def _matches(product: Product, filters: ProductFilters) -> bool:
 
 
 async def hydrate_hits(
-    session: AsyncSession, dataset_id: int, hits: Sequence[ProductHit], filters: ProductFilters
+    session: AsyncSession,
+    dataset_id: int,
+    hits: Sequence[ProductHit],
+    filters: ProductFilters,
+    *,
+    query: str = "",
+    reranker: ProductReranker | None = None,
+    top_k: int = 10,
+    min_score: float | None = None,
 ) -> list[dict]:
-    products = await catalog.products_by_id(session, dataset_id, [hit.product_id for hit in hits])
-    return [
-        {"product": ProductItem.model_validate(product).model_dump(mode="json"), "score": hit.score}
+    products = await catalog.products_by_id(
+        session,
+        dataset_id,
+        [hit.product_id for hit in hits],
+        include_description=reranker is not None,
+    )
+    candidates = [
+        (product, hit.score)
         for hit in hits
         if (product := products.get(hit.product_id)) is not None and _matches(product, filters)
+    ]
+    if reranker is not None and candidates:
+        passages = [_product_text(product) for product, _ in candidates]
+        scores = await asyncio.to_thread(reranker.score, query, passages)
+        # Stable sort retains the fused rank for equal cross-encoder scores.
+        candidates = sorted(
+            ((product, score) for (product, _), score in zip(candidates, scores, strict=True)),
+            key=lambda candidate: candidate[1],
+            reverse=True,
+        )
+        if min_score is not None:
+            candidates = [candidate for candidate in candidates if candidate[1] >= min_score]
+        candidates = candidates[:top_k]
+    return [
+        {"product": ProductItem.model_validate(product).model_dump(mode="json"), "score": score}
+        for product, score in candidates
     ]
 
 
@@ -103,9 +137,13 @@ async def search_product_snapshot(
     filters: ProductFilters,
     query: str,
     mode: SearchMode,
+    *,
+    reranker: ProductReranker | None = None,
 ) -> list[dict]:
     if filters.dataset_version != dataset.version or index.embedding_version != embedder.version:
         raise ValueError("Requested dataset or embedder does not match the index search")
+    if reranker is not None and mode != "hybrid":
+        raise ValueError("Product reranking requires hybrid retrieval")
     expected = await catalog.count_products(session, dataset.id)
     if expected == 0:
         return []
@@ -113,4 +151,13 @@ async def search_product_snapshot(
     await asyncio.to_thread(index.verify_coverage, dataset.version, expected)
     (embedding,) = await asyncio.to_thread(embedder.encode, [query])
     hits = await asyncio.to_thread(search_product_vectors, index, embedding, filters, mode)
-    return await hydrate_hits(session, dataset.id, hits, filters)
+    return await hydrate_hits(
+        session,
+        dataset.id,
+        hits,
+        filters,
+        query=query,
+        reranker=reranker,
+        top_k=index.settings.retrieval_final_topk,
+        min_score=index.settings.reranker_min_score,
+    )

@@ -9,6 +9,8 @@ on:
       - backend/app/rag/**
       - backend/app/services/product_search.py
       - backend/pipelines/fixtures/synthetic_pet_catalog.json
+      - backend/pipelines/product_vectors.py
+      - backend/tests/fixtures/synthetic_reranker_catalog.json
       - backend/tests/test_product_vectors_integration.py
       - backend/uv.lock
       - compose.yaml
@@ -53,6 +55,9 @@ jobs:
         env:
           HF_HUB_OFFLINE: "1"
         run: uv run --locked --extra bge pytest -m model_weights -k product_retrieval -rP
+      - name: Verify CPU reranking of real Milvus and MySQL candidates
+        working-directory: backend
+        run: uv run --locked --extra bge pytest -m model_weights -k product_reranking -rP
       - name: Print service state on failure
         if: failure()
         run: docker compose ps -a

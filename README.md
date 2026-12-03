@@ -107,15 +107,24 @@ uv run --locked --extra bge python -m pipelines.product_vectors search --dataset
 
 默认在 Milvus 中用两路 ANN 与 RRF 检索候选。用 `--mode dense` 或 `--mode sparse` 单独查看一路，输出会标注分数类型。可同时传 `--category`、`--marketplace`、`--currency` 及价格范围。价格参数使用该币种的最小单位，例如 USD 的 `5000` 代表 50 美元。价格范围需要指定币种，并排除未知价格。
 
+用 `--mode rerank` 在 RRF 之后启用 CPU 精排。
+
+```powershell
+uv run --locked --extra bge python -m pipelines.product_vectors search --mode rerank --dataset-version fixture-pet-catalog-v1 --query "慢食喂食器" --marketplace US --currency USD --max-price-minor 5000
+```
+
+精排读取 MySQL 的商品标题、品牌、类目和描述，重新检查过滤条件后对候选打分。输出包含 `reranker_version` 和 `cross_encoder_logit` 分数类型。分数是未校准的相关性 logit。通过 `RETRIEVAL_FINAL_TOPK` 设置最终条数（默认 10），可选 `RERANKER_MIN_SCORE` 设置最低 logit。首次精排会获取固定修订的 BGE-Reranker-v2-m3 权重。有候选且模型不可用时，命令返回退出码 1 和错误信息。
+
 集合名称绑定模型 revision 和编码配置，商品 ID 按数据版本和编码版本生成。对同一 MySQL 快照重新执行 `index` 会幂等写入。查询前会核对覆盖行数，索引缺失或存在未完成的写入时，命令会提示重新建索引。返回的商品明细从 MySQL 批量取回。
 
-常规集成测试使用明确标注的手工向量和独立测试集合，可以离线复验两路召回、RRF 和过滤。固定 BGE-M3 权重另用以下两个命令验证。第一条仅需 CPU 和权重缓存或 Hugging Face 访问。第二条需要已迁移的测试 MySQL 和运行中的 Milvus，会导入构造商品并建立独立测试集合。
+常规集成测试使用明确标注的手工向量和独立测试集合，可以离线复验两路召回、RRF 和过滤。固定模型权重用以下命令验证。第一条仅需 CPU 和权重缓存或 Hugging Face 访问。后两条需要已迁移的测试 MySQL 和运行中的 Milvus，会导入构造商品并建立独立测试集合。
 
 ```powershell
 uv run --locked --extra bge pytest -m model_weights -k cpu_encoding -rP
 uv run --locked --extra bge pytest -m model_weights -k product_retrieval -rP
+uv run --locked --extra bge pytest -m model_weights -k product_reranking -rP
 ```
 
-CPU 用例核对模型权重 SHA-256、FP32、dense 维度和 learned sparse 输出。检索用例验证同一快照重复建索引、两路召回、RRF 分数、价格边界与缺失价格。GitHub Actions 中可手动运行 **BGE-M3 CPU and Milvus** 工作流。
+CPU 用例核对模型权重 SHA-256、FP32、dense 维度和 learned sparse 输出。检索与精排用例验证同一快照重复建索引、两路召回、RRF 分数、价格边界、精排 TopK 和模型错误。GitHub Actions 中可手动运行 **BGE-M3 CPU and Milvus** 工作流。
 
 [项目设计](docs/GlobalScout_AI_Design.md) · [进度与验证记录](docs/progress.md)

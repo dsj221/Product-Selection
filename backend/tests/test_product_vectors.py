@@ -1,12 +1,16 @@
+import asyncio
 from decimal import Decimal
 
 import pytest
 from pydantic import ValidationError
 
 from app.config import Settings
+from app.db.models import Product
 from app.rag.collections import product_vector_id
 from app.rag.embeddings import DENSE_DIMENSION, BgeM3Embedder, EmbeddingPair, EmbeddingUnavailable
 from app.rag.filters import ProductFilters, minor_units
+from app.rag.hybrid_retriever import ProductHit
+from app.services.product_search import hydrate_hits
 
 
 def test_filter_values_are_passed_as_parameters() -> None:
@@ -108,3 +112,43 @@ def test_bge_adapter_rejects_empty_sparse_output() -> None:
     embedder = BgeM3Embedder(Settings(_env_file=None), model=MissingWeights())
     with pytest.raises(EmbeddingUnavailable):
         embedder.encode(["自动喂食器"])
+
+
+def test_rerank_uses_mysql_text_and_filters_before_scoring(monkeypatch: pytest.MonkeyPatch) -> None:
+    def product(product_id: int, marketplace: str) -> Product:
+        return Product(
+            id=product_id,
+            dataset_id=4,
+            title=f"Fixture {product_id}",
+            description=f"Authoritative description {product_id}",
+            platform="fixture",
+            marketplace=marketplace,
+        )
+
+    async def fetch_products(session, dataset_id, product_ids, *, include_description):
+        assert dataset_id == 4 and product_ids == [6, 1, 2, 3, 4]
+        assert include_description
+        return {1: product(1, "CA"), **{key: product(key, "US") for key in (2, 3, 4)}}
+
+    class Score:
+        def score(self, query: str, passages: list[str]) -> list[float]:
+            assert query == "slow feeder"
+            assert passages == [
+                f"Fixture {key}\nAuthoritative description {key}" for key in (2, 3, 4)
+            ]
+            return [0.5, 0.5, -0.7]
+
+    monkeypatch.setattr("app.db.repositories.catalog.products_by_id", fetch_products)
+    items = asyncio.run(
+        hydrate_hits(
+            None,
+            4,
+            [ProductHit(key, 1.0) for key in (6, 1, 2, 3, 4)],
+            ProductFilters(dataset_version="fixture-v1", marketplace="US"),
+            query="slow feeder",
+            reranker=Score(),
+            min_score=0,
+            top_k=3,
+        )
+    )
+    assert [(item["product"]["id"], item["score"]) for item in items] == [("2", 0.5), ("3", 0.5)]

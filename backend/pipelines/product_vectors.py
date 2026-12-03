@@ -15,11 +15,17 @@ from app.rag.collections import IndexNotReady, ProductVectorIndex
 from app.rag.embeddings import BgeM3Embedder, EmbeddingUnavailable
 from app.rag.filters import ProductFilters
 from app.rag.milvus_client import milvus_connection
+from app.rag.reranker import BgeReranker, RerankerUnavailable
 from app.schemas.catalog import DatasetProvenance
 from app.services.catalog import CatalogNotFound
 from app.services.product_search import index_product_snapshot, search_product_snapshot
 
-SCORE_TYPES = {"dense": "cosine", "sparse": "inner_product", "hybrid": "rrf"}
+SCORE_TYPES = {
+    "dense": "cosine",
+    "sparse": "inner_product",
+    "hybrid": "rrf",
+    "rerank": "cross_encoder_logit",
+}
 
 
 def parse_args() -> argparse.Namespace:
@@ -64,6 +70,12 @@ async def run(
             else:
                 result["mode"] = args.mode
                 result["score_type"] = SCORE_TYPES[args.mode]
+                reranker = None
+                retrieval_mode = args.mode
+                if args.mode == "rerank":
+                    reranker = BgeReranker(settings)
+                    retrieval_mode = "hybrid"
+                    result["reranker_version"] = reranker.version
                 result["items"] = await search_product_snapshot(
                     session,
                     dataset,
@@ -71,7 +83,8 @@ async def run(
                     embedder,
                     filters,
                     args.query,
-                    args.mode,
+                    retrieval_mode,
+                    reranker=reranker,
                 )
             return result
     finally:
@@ -113,7 +126,7 @@ def main() -> int:
     except CatalogNotFound:
         print("The requested MySQL dataset version is not ready", file=sys.stderr)
         return 1
-    except (IndexNotReady, EmbeddingUnavailable) as exc:
+    except (IndexNotReady, EmbeddingUnavailable, RerankerUnavailable) as exc:
         print(str(exc), file=sys.stderr)
         return 1
     except (MilvusException, SQLAlchemyError, ValueError) as exc:

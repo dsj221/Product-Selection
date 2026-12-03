@@ -1,0 +1,41 @@
+{
+  "format_version": 1,
+  "dataset": {
+    "version": "fixture-w3-reranker-pets-v1",
+    "name": "Synthetic pet products for W3 reranking",
+    "source_kind": "synthetic",
+    "license_note": "Project-authored synthetic products for engineering acceptance only."
+  },
+  "products": [
+    {
+      "platform": "fixture",
+      "marketplace": "US",
+      "platform_product_id": "RERANK-TIMER",
+      "title": "Automatic dog feeder for dry kibble · Synthetic",
+      "category": "Feeding",
+      "description": "Dispenses dry kibble on a timer into an open bowl. It does not slow down eating or stop a dog from gulping its food.",
+      "price": "29.95",
+      "currency": "USD"
+    },
+    {
+      "platform": "fixture",
+      "marketplace": "US",
+      "platform_product_id": "RERANK-PUZZLE",
+      "title": "Maze puzzle bowl · Synthetic",
+      "category": "Feeding",
+      "description": "Raised maze ridges divide kibble into small pockets. Dogs have to pick up one bite at a time, slowing their eating and reducing gulping.",
+      "price": "39.95",
+      "currency": "USD"
+    },
+    {
+      "platform": "fixture",
+      "marketplace": "CA",
+      "platform_product_id": "RERANK-CAT",
+      "title": "Slow feeder for cats · Synthetic",
+      "category": "Feeding",
+      "description": "This small textured food dish is designed for cats eating wet food. For use with cats only.",
+      "currency": "CAD"
+    }
+  ],
+  "reviews": []
+}

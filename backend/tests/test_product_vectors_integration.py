@@ -1,5 +1,6 @@
 import asyncio
 import json
+import sys
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import replace
@@ -31,12 +32,20 @@ from app.rag.embeddings import (
 from app.rag.filters import ProductFilters
 from app.rag.hybrid_retriever import SearchMode, search_product_vectors
 from app.rag.milvus_client import milvus_connection
+from app.rag.reranker import (
+    RERANKER_MODEL,
+    RERANKER_REVISION,
+    RERANKER_SNAPSHOT_FILES,
+    BgeReranker,
+    RerankerUnavailable,
+)
 from app.schemas.catalog import DatasetProvenance
 from app.services.product_search import (
     hydrate_hits,
     index_product_snapshot,
     search_product_snapshot,
 )
+from pipelines import product_vectors
 from pipelines.import_catalog import FIXTURE_PATH, load_bundle, run_import
 
 FIXTURE = Path(__file__).with_name("fixtures") / "synthetic_product_vectors.json"
@@ -53,12 +62,15 @@ def _embedding(prefix: Sequence[float], sparse: dict[int, float]) -> EmbeddingPa
 
 
 @contextmanager
-def temporary_index(embedding_version: str) -> Iterator[ProductVectorIndex]:
+def temporary_index(
+    embedding_version: str, *, channel_topk: int = 2, final_topk: int = 10
+) -> Iterator[ProductVectorIndex]:
     # Only this run's generated collection is eligible for test cleanup.
     settings = Settings(
         milvus_collection_prefix=f"fixture_w3_{uuid4().hex}",
-        retrieval_channel_topk=2,
+        retrieval_channel_topk=channel_topk,
         retrieval_fused_topk=3,
+        retrieval_final_topk=final_topk,
     )
     with milvus_connection(settings, timeout=15) as client:
         index = ProductVectorIndex(client, settings, embedding_version)
@@ -337,3 +349,155 @@ def test_bge_product_retrieval() -> None:
     with temporary_index(embedder.version) as index:
         asyncio.run(run(index))
     print(f"Real Milvus: indexed 3 synthetic products twice from {version}; RRF scores verified")
+
+
+@pytest.mark.integration
+@pytest.mark.model_weights
+def test_bge_product_reranking(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
+) -> None:
+    import torch
+    from huggingface_hub import snapshot_download
+    from huggingface_hub.errors import LocalEntryNotFoundError
+
+    fixture = Path(__file__).with_name("fixtures") / "synthetic_reranker_catalog.json"
+    bundle, checksum = load_bundle(fixture)
+    assert bundle.dataset.source_kind == "synthetic"
+    version = bundle.dataset.version
+    query = "Which pet feeder slows down a dog that gulps dry kibble?"
+    preferred_title = "Maze puzzle bowl · Synthetic"
+    base = ProductFilters(dataset_version=version)
+    us_exact_price = ProductFilters(
+        dataset_version=version,
+        category="Feeding",
+        marketplace="US",
+        currency="USD",
+        min_price_minor=3995,
+        max_price_minor=3995,
+    )
+    ca_unknown_price = ProductFilters(
+        dataset_version=version,
+        category="Feeding",
+        marketplace="CA",
+        currency="CAD",
+        max_price_minor=5000,
+    )
+
+    with temporary_index(BgeM3Embedder(Settings()).version, channel_topk=3, final_topk=2) as index:
+        embedder = BgeM3Embedder(index.settings)
+        reranker = BgeReranker(index.settings)
+
+        def unavailable_for_reranker(repo_id: str, **options) -> str:
+            if repo_id == RERANKER_MODEL:
+                raise LocalEntryNotFoundError("Test fixture simulates missing reranker weights")
+            return snapshot_download(repo_id, **options)
+
+        async def verify() -> tuple[list[dict], list[dict]]:
+            await run_import(bundle, checksum)
+            engine = create_mysql_engine(index.settings)
+            try:
+                async with AsyncSession(engine) as session:
+                    dataset = await find_dataset(session, version)
+                    assert dataset is not None
+                    assert await index_product_snapshot(session, dataset, index, embedder) == 3
+
+                    async def search(
+                        filters: ProductFilters, model: BgeReranker | None
+                    ) -> list[dict]:
+                        return await search_product_snapshot(
+                            session,
+                            dataset,
+                            index,
+                            embedder,
+                            filters,
+                            query,
+                            "hybrid",
+                            reranker=model,
+                        )
+
+                    raw = await search(base, None)
+                    assert len(raw) == 3
+                    ranked = await search(base, reranker)
+                    assert len(ranked) == 2
+                    assert ranked[0]["product"]["title"] == preferred_title
+                    assert ranked[0]["score"] > ranked[1]["score"]
+                    assert {row["product"]["id"] for row in ranked} <= {
+                        row["product"]["id"] for row in raw
+                    }
+
+                    filtered = await search(us_exact_price, reranker)
+                    assert [row["product"]["title"] for row in filtered] == [preferred_title]
+                    assert filtered[0]["product"]["price"] == "39.95"
+                    assert filtered[0]["product"]["marketplace"] == "US"
+
+                    with monkeypatch.context() as patch:
+                        patch.setattr("huggingface_hub.snapshot_download", unavailable_for_reranker)
+                        missing = BgeReranker(index.settings)
+                        assert await search(ca_unknown_price, missing) == []
+                        too_expensive = us_exact_price.model_copy(
+                            update={"min_price_minor": None, "max_price_minor": 2994}
+                        )
+                        assert await search(too_expensive, missing) == []
+                        with pytest.raises(
+                            RerankerUnavailable, match="model weights could not be loaded"
+                        ):
+                            await search(base, missing)
+                    return raw, ranked
+            finally:
+                await engine.dispose()
+
+        raw, ranked = asyncio.run(verify())
+        snapshot = Path(
+            snapshot_download(
+                RERANKER_MODEL,
+                revision=RERANKER_REVISION,
+                allow_patterns=list(RERANKER_SNAPSHOT_FILES),
+                local_files_only=True,
+            )
+        )
+        with (snapshot / "model.safetensors").open("rb") as weights:
+            assert file_digest(weights, "sha256").hexdigest() == (
+                "d9e3e081faff1eefb84019509b2f5558fd74c1a05a2c7db22f74174fcedb5286"
+            )
+        model, _ = reranker._components
+        parameters = list(model.parameters())
+        assert parameters
+        assert all(
+            param.device.type == "cpu" and param.dtype == torch.float32 for param in parameters
+        )
+
+        argv = [
+            "product_vectors",
+            "search",
+            "--dataset-version",
+            version,
+            "--query",
+            query,
+            "--mode",
+            "rerank",
+        ]
+        capsys.readouterr()
+        with monkeypatch.context() as patch:
+            patch.setenv("MILVUS_COLLECTION_PREFIX", index.settings.milvus_collection_prefix)
+            patch.setattr(sys, "argv", argv)
+            patch.setattr(product_vectors, "BgeM3Embedder", lambda _: embedder)
+            patch.setattr(product_vectors, "BgeReranker", lambda _: reranker)
+            assert product_vectors.main() == 0
+            output = json.loads(capsys.readouterr().out)
+            assert output["mode"] == "rerank"
+            assert output["score_type"] == "cross_encoder_logit"
+            assert output["reranker_version"] == reranker.version
+            assert output["items"][0]["product"]["title"] == preferred_title
+
+            patch.setattr(product_vectors, "BgeReranker", BgeReranker)
+            patch.setattr("huggingface_hub.snapshot_download", unavailable_for_reranker)
+            assert product_vectors.main() == 1
+            failure = capsys.readouterr()
+            assert failure.out == ""
+            assert "BGE-Reranker-v2-m3 model weights could not be loaded" in failure.err
+
+    print(f"BGE reranker CPU/FP32: {reranker.version}, SHA-256 verified, torch={torch.__version__}")
+    print(f"Raw Milvus RRF: {[(row['product']['title'], row['score']) for row in raw]}")
+    print(f"Cross-encoder top 2: {[(row['product']['title'], row['score']) for row in ranked]}")
+    print("MySQL filters: US/USD 3995 only; over budget and unknown price: no hits")
+    print("Missing reranker snapshot: CLI exit 1, explicit error, no fallback output")
