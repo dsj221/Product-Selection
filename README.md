@@ -158,7 +158,7 @@ CPU 用例核对模型权重 SHA-256、FP32、dense 维度和 learned sparse 输
 
 评测使用独立的构造商品版本 `fixture-w3-retrieval-benchmark-v1`，包含 25 件商品及 10 条英语和中文查询。相关性标注由 Codex 在运行前按商品文字编写，保存在独立文件中，尚无外部人工复核。每对查询与商品按直接满足、部分满足、无关或矛盾标为 2、1、0。标注文件中未列出的商品按 0 处理。 [构造商品](backend/evaluation/fixtures/product_retrieval_catalog.json) · [查询与标注](backend/evaluation/fixtures/product_retrieval_qrels.json)
 
-启动 MySQL 和 Milvus 并完成迁移后，从 `backend/` 运行以下命令。评测自动幂等导入构造版本，并使用专用集合建立索引。单独校验样例可运行 `uv run --locked python -m evaluation.product_retrieval --validate-only`。
+启动测试 MySQL 和 Milvus 并完成测试库迁移后，从 `backend/` 运行以下命令。评测自动幂等导入构造版本，并使用专用集合建立索引。单独校验样例可运行 `uv run --locked python -m evaluation.product_retrieval --validate-only`。
 
 ```powershell
 uv run --locked --extra bge python -m evaluation.product_retrieval --output w3-product-retrieval.json

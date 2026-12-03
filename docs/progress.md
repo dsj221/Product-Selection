@@ -199,3 +199,31 @@ Dashboard 横幅使用内置 imagegen 生成，交付文件为 `frontend/src/ass
 ### 下一阶段验收标准
 
 - 建立独立标注的商品检索评测集，固定数据版本、候选池与模型版本，实际对照关键词、dense、hybrid 和 hybrid + 精排，记录指标及已知否定描述误判。
+
+## W3 · 商品检索评测基线 · 2026-12-03
+
+### 已交付与评测口径
+
+- `w3-synthetic-product-retrieval-v1` 使用独立构造版本 `fixture-w3-retrieval-benchmark-v1`，固定 25 件候选商品和 10 条英中文查询。相关性标注由 Codex 在运行前编写并单独冻结，等级 2、1、0 对应直接满足、部分满足、无关或矛盾。标注中未列出的商品计 0。
+- 固定 BGE-M3 修订 `5617a9f`、BGE-Reranker-v2-m3 修订 `953dc6f`、PyMilvus 2.6.17 与 CPU FP32 配置。关键词使用 BM25（k1=1.2、b=0.75），其他方法使用真实 Milvus 与 MySQL。精排和 hybrid 共享同一次 RRF 的候选，RRF k=60。保留最多 30 位用于 MRR，另外在前 10 位计算 Recall 和 NDCG。相关阈值为等级 1，NDCG 增益为 `2^等级 − 1`，全部指标按查询等权平均。
+- 商品文件 SHA-256 为 `3aa90e315b88bd6b11807704157bd9528f7c32106fc7e91f06a43a817c0bd60b`。标注文件 SHA-256 为 `ddc0ec35432e5624f235bf7460f525b5f4c77d1afea9d38fe176b50d47fc125a`。评测执行提交为 `687251d71c2718b22062c85df4bead42d6bcd191`，无需随机抽样。 [商品文件](../backend/evaluation/fixtures/product_retrieval_catalog.json) · [查询和标注](../backend/evaluation/fixtures/product_retrieval_qrels.json)
+
+### 实测结果
+
+| 方法 | Recall@10 | NDCG@10 | MRR |
+| --- | ---: | ---: | ---: |
+| 关键词 BM25 | 0.9000 | 0.8245 | 0.8000 |
+| Dense | 1.0000 | 0.9418 | 0.9500 |
+| Hybrid（RRF） | 1.0000 | 0.9252 | 0.9500 |
+| Hybrid + 精排 | 1.0000 | 0.9657 | 0.9500 |
+
+CI 使用 `uv run --locked --extra bge python -m evaluation.product_retrieval --output <结果路径>` 执行。运行产物包含逐查询排名、分数、指标和版本清单。本机 `--validate-only`、Ruff、39 项后端单测和 `actionlint` 通过。本机 BM25 复算与 CI 一致。本机无 Docker Engine，实测在 CI 完成。CI 另通过 5 项常规服务集成、4 项固定模型回归、12 项常规 Chromium 用例及 3 项真实搜索浏览器用例。 [CI 运行](https://github.com/dsj221/Product-Selection/actions/runs/47019202185) · [逐查询结果](https://github.com/dsj221/Product-Selection/actions/runs/47019202185/artifacts/15678562107)
+
+### 否定误判与局限
+
+- 查询 `dog-slow-negation` 要求减慢狗吞咽干粮。四种方法均将明确写着不会减慢进食的定时喂食器 `FEED-TIMER`（等级 0）排在第 1 位，首个相关商品均在第 2 位。精排提高了本样例的 NDCG@10，该误判仍然存在。
+- 候选池和查询规模较小，Top10 已覆盖商品池的 40%。商品与标注均为构造，尚无外部人工复核和真实商品授权。关键词的简单英文切词和汉字双字切片也限制了跨语言匹配。当前结果用于工程基线，真实相关性和索引规模下的效果仍待评测。
+
+### 下一阶段验收标准
+
+- W4 建立评论 ABSA 输出结构和原文位置验证，以独立评论标注验证属性、情感及证据片段。后续在取得许可并完成独立人工复核后，扩充商品检索评测集，继续跟踪否定误判。
