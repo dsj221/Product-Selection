@@ -16,6 +16,14 @@ on:
       - backend/tests/test_product_vectors_integration.py
       - backend/uv.lock
       - compose.yaml
+      - frontend/src/api/http.js
+      - frontend/src/components/ProductSearchForm.vue
+      - frontend/src/composables/useCatalogRead.js
+      - frontend/src/utils/catalog.js
+      - frontend/src/views/ProductListView.vue
+      - frontend/src/views/ProductDetailView.vue
+      - frontend/tests/e2e/product-search.spec.js
+      - frontend/playwright.config.js
 
 permissions:
   contents: read
@@ -65,6 +73,33 @@ jobs:
         env:
           HF_HUB_OFFLINE: "1"
         run: uv run --locked --extra bge pytest -m model_weights -k product_search_api -rP
+      - name: Index synthetic products for browser search
+        working-directory: backend
+        env:
+          HF_HUB_OFFLINE: "1"
+        run: |
+          uv run --locked --extra bge python -m pipelines.import_catalog --input tests/fixtures/synthetic_reranker_catalog.json
+          uv run --locked --extra bge python -m pipelines.product_vectors index --dataset-version fixture-w3-reranker-pets-v1
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: frontend/.node-version
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Build frontend and install Chromium
+        working-directory: frontend
+        run: |
+          npm install --global npm@11.16.0
+          npm ci
+          npm run build
+          npx playwright install --with-deps --only-shell chromium
+      - name: Test browser search with real services and model weights
+        working-directory: frontend
+        env:
+          DATA_MODE: api
+          HF_HUB_OFFLINE: "1"
+          PRODUCT_SEARCH_E2E: "1"
+          RETRIEVAL_FINAL_TOPK: "2"
+        run: npm run test:e2e -- --grep @search-live --workers=1
       - name: Print service state on failure
         if: failure()
         run: docker compose ps -a

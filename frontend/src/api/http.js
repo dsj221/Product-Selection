@@ -34,6 +34,38 @@ export async function fetchProducts({ version, page, pageSize, signal }) {
   return data
 }
 
+export async function searchProducts({
+  version,
+  page,
+  pageSize,
+  search,
+  signal,
+}) {
+  const { data } = await http.post(
+    '/api/v1/products/search',
+    { ...search, dataset_version: version, page, page_size: pageSize },
+    { signal, timeout: 90_000 },
+  )
+  if (
+    data?.dataset_version !== version ||
+    data?.dataset?.version !== version ||
+    data?.page !== page ||
+    data?.page_size !== pageSize ||
+    data?.score_type !== 'cross_encoder_logit' ||
+    typeof data?.reranker_version !== 'string' ||
+    !Number.isInteger(data.total) ||
+    data.total < 0 ||
+    !Array.isArray(data.items) ||
+    !data.items.every(
+      (item) =>
+        typeof item?.product?.id === 'string' && Number.isFinite(item?.score),
+    )
+  ) {
+    throw new Error('Unexpected product search response')
+  }
+  return data
+}
+
 export async function fetchProduct({ id, version, signal }) {
   const { data } = await http.get(
     `/api/v1/products/${encodeURIComponent(id)}`,

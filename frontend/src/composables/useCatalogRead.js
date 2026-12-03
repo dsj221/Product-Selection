@@ -4,6 +4,8 @@ export function useCatalogRead(query, fetchRecord) {
   const data = ref(null)
   const loading = ref(true)
   const errorStatus = ref(null)
+  const errorCode = ref(null)
+  const requestId = ref(null)
   let controller
 
   async function load() {
@@ -13,11 +15,18 @@ export function useCatalogRead(query, fetchRecord) {
     loading.value = true
     data.value = null
     errorStatus.value = null
+    errorCode.value = null
+    requestId.value = null
     try {
       const response = await fetchRecord({ ...query.value, signal })
       if (!signal.aborted) data.value = response
     } catch (error) {
-      if (!signal.aborted) errorStatus.value = error?.response?.status ?? 0
+      if (!signal.aborted) {
+        const failure = error?.response?.data?.error
+        errorStatus.value = error?.response?.status ?? 0
+        errorCode.value = failure?.code ?? error?.code ?? null
+        requestId.value = failure?.request_id ?? null
+      }
     } finally {
       if (!signal.aborted) loading.value = false
     }
@@ -25,5 +34,5 @@ export function useCatalogRead(query, fetchRecord) {
 
   watch(query, load, { immediate: true })
   onBeforeUnmount(() => controller?.abort())
-  return { data, loading, errorStatus, retry: load }
+  return { data, loading, errorStatus, errorCode, requestId, retry: load }
 }

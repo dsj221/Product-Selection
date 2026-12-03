@@ -137,6 +137,8 @@ Invoke-RestMethod -Uri 'http://127.0.0.1:8000/api/v1/products/search' -Method Po
 
 无效请求返回 `422 VALIDATION_ERROR`，未知数据版本返回 `404 NOT_FOUND`。依赖故障返回 503，可按 `error.code` 区分 `CATALOG_UNAVAILABLE`、`MILVUS_UNAVAILABLE`、`SEARCH_INDEX_NOT_READY`、`EMBEDDING_UNAVAILABLE` 和 `RERANKER_UNAVAILABLE`。离线 Dashboard 模式的搜索请求返回 `503 SEARCH_REQUIRES_API_MODE`。
 
+商品中心可从 Dashboard 的「查看收录商品」进入选定版本。搜索词、筛选和页码保存在 URL 中，从商品详情返回后可继续浏览。搜索卡片显示精排分数，可展开查看模型版本。
+
 ### 检索验收
 
 常规集成测试使用明确标注的手工向量和独立测试集合，可以离线复验两路召回、RRF 和过滤。固定模型权重用以下命令验证。第一条仅需 CPU 和权重缓存或 Hugging Face 访问。其余命令需要已迁移的测试 MySQL 和运行中的 Milvus，会导入构造商品并建立独立测试集合。
@@ -149,5 +151,7 @@ uv run --locked --extra bge pytest -m model_weights -k product_search_api -rP
 ```
 
 CPU 用例核对模型权重 SHA-256、FP32、dense 维度和 learned sparse 输出。检索与精排用例验证同一快照重复建索引、两路召回、RRF 分数、价格边界、精排 TopK 和模型错误。GitHub Actions 中可手动运行 **BGE-M3 CPU and Milvus** 工作流。
+
+常规 Playwright 用例用明确标注的构造响应验证商品中心的加载、错误重试和分页。真实服务用例使用 `fixture-w3-reranker-pets-v1`。在测试库导入 `backend/tests/fixtures/synthetic_reranker_catalog.json` 并建立 Milvus 索引后，在已构建的 `frontend/` 中设置 `$env:PRODUCT_SEARCH_E2E = '1'`，再运行 `npm run test:e2e -- --grep @search-live --workers=1`。
 
 [项目设计](docs/GlobalScout_AI_Design.md) · [进度与验证记录](docs/progress.md)

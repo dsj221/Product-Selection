@@ -7,6 +7,7 @@ import DatasetProvenance from '../components/DatasetProvenance.vue'
 import ProductMedia from '../components/ProductMedia.vue'
 import { useCatalogRead } from '../composables/useCatalogRead'
 import {
+  catalogSearchQuery,
   displayPrice,
   displayUtc,
   displayValue,
@@ -32,6 +33,7 @@ const backQuery = computed(() => ({
     errorStatus.value === 404
       ? undefined
       : (data.value?.dataset.version ?? query.value.version),
+  ...(errorStatus.value === 404 ? {} : catalogSearchQuery(route.query)),
   page: route.query.page,
   page_size: route.query.page_size,
 }))
