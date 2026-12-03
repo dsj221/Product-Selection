@@ -186,4 +186,16 @@ uv run --locked python -m pipelines.extract_review_absa --stdin < review.txt
 
 配置默认停用。超时、输出 token 上限、评论长度及实例并发可在 `.env` 调整。成功输出经原文验证的 `aspects` 与提示词版本。遇到限流、拒答、截断、非 JSON 输出或证据不符时，命令返回错误码和非零退出码。用 `uv run --locked pytest tests/test_absa_llm.py -q` 可在离线环境检查完整的构造响应与异常用例。
 
+### ABSA 评测
+
+在 `backend/` 中执行构造回放。报告保存到 Git 忽略的数据目录，包含数据和回放哈希、提示词版本、Git 提交、逐评论计数及错误示例。
+
+```powershell
+uv run --locked python -m evaluation.review_absa --fixture --output ../data/evaluation/w4-absa-fixture.json
+```
+
+抽取 Micro-F1 按评论精确匹配 `normalized_aspect` 和原文区间，重复预测只可命中一次同一标注。情感 Macro-F1 在相同匹配键上加入情感标签，按参考或预测中出现的类别等权平均。证据通过率以结构有效的候选证据为分母。任一证据失败会拒绝该条评论的整份预测，漏提仍计入 F1。延迟从开始调用到完成结构及证据核验，包含失败请求，分别报告 P50 和 P95。
+
+使用已授权的推理端点时，将 `--fixture` 换成 `--live <BENCHMARK.json>`。数据文件使用同一评论及标注结构，并提供 `human_reviewed: true`、人工复核记录标识 `review_record` 和每条评论所属的 `product_group`。使用按商品隔离的独立测试组，确认端点可以接收该批评论。报告以匿名样例 ID 和区间定位错误。
+
 [项目设计](docs/GlobalScout_AI_Design.md) · [进度与验证记录](docs/progress.md)

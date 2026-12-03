@@ -25,14 +25,22 @@ _SYSTEM_PROMPT = (
 )
 
 
-async def extract_review_absa(
+async def request_review_absa(
     original: str, provider: JsonCompletionProvider, *, max_review_chars: int
 ) -> ReviewAbsaOutput:
+    """Read structurally valid candidates before checking their evidence."""
     if len(original) > max_review_chars or not original.strip():
         raise ModelCallError("ABSA_INVALID_REVIEW")
     user_payload = json.dumps({"review": original}, ensure_ascii=False)
     content = await provider.complete_json(_SYSTEM_PROMPT, user_payload)
     try:
-        return validate_review_absa(original, json.loads(content))
+        return ReviewAbsaOutput.model_validate(json.loads(content))
     except (json.JSONDecodeError, ValidationError, RecursionError):
         raise ModelCallError("ABSA_INVALID_OUTPUT") from None
+
+
+async def extract_review_absa(
+    original: str, provider: JsonCompletionProvider, *, max_review_chars: int
+) -> ReviewAbsaOutput:
+    output = await request_review_absa(original, provider, max_review_chars=max_review_chars)
+    return validate_review_absa(original, output)
