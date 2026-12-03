@@ -364,7 +364,8 @@ def test_bge_product_reranking(
     bundle, checksum = load_bundle(fixture)
     assert bundle.dataset.source_kind == "synthetic"
     version = bundle.dataset.version
-    query = "Which pet feeder slows down a dog that gulps dry kibble?"
+    query = "Which bowl has raised maze ridges that divide kibble into small pockets?"
+    negation_query = "Which pet feeder slows down a dog that gulps dry kibble?"
     preferred_title = "Maze puzzle bowl · Synthetic"
     base = ProductFilters(dataset_version=version)
     us_exact_price = ProductFilters(
@@ -392,7 +393,7 @@ def test_bge_product_reranking(
                 raise LocalEntryNotFoundError("Test fixture simulates missing reranker weights")
             return snapshot_download(repo_id, **options)
 
-        async def verify() -> tuple[list[dict], list[dict]]:
+        async def verify() -> tuple[list[dict], list[dict], list[dict]]:
             await run_import(bundle, checksum)
             engine = create_mysql_engine(index.settings)
             try:
@@ -402,7 +403,7 @@ def test_bge_product_reranking(
                     assert await index_product_snapshot(session, dataset, index, embedder) == 3
 
                     async def search(
-                        filters: ProductFilters, model: BgeReranker | None
+                        filters: ProductFilters, model: BgeReranker | None, question: str = query
                     ) -> list[dict]:
                         return await search_product_snapshot(
                             session,
@@ -410,7 +411,7 @@ def test_bge_product_reranking(
                             index,
                             embedder,
                             filters,
-                            query,
+                            question,
                             "hybrid",
                             reranker=model,
                         )
@@ -424,6 +425,10 @@ def test_bge_product_reranking(
                     assert {row["product"]["id"] for row in ranked} <= {
                         row["product"]["id"] for row in raw
                     }
+
+                    challenge = await search(base, reranker, negation_query)
+                    assert len(challenge) == 2
+                    assert challenge[0]["score"] >= challenge[1]["score"]
 
                     filtered = await search(us_exact_price, reranker)
                     assert [row["product"]["title"] for row in filtered] == [preferred_title]
@@ -442,11 +447,11 @@ def test_bge_product_reranking(
                             RerankerUnavailable, match="model weights could not be loaded"
                         ):
                             await search(base, missing)
-                    return raw, ranked
+                    return raw, ranked, challenge
             finally:
                 await engine.dispose()
 
-        raw, ranked = asyncio.run(verify())
+        raw, ranked, challenge = asyncio.run(verify())
         snapshot = Path(
             snapshot_download(
                 RERANKER_MODEL,
@@ -479,6 +484,7 @@ def test_bge_product_reranking(
         capsys.readouterr()
         with monkeypatch.context() as patch:
             patch.setenv("MILVUS_COLLECTION_PREFIX", index.settings.milvus_collection_prefix)
+            patch.setenv("RETRIEVAL_FINAL_TOPK", "2")
             patch.setattr(sys, "argv", argv)
             patch.setattr(product_vectors, "BgeM3Embedder", lambda _: embedder)
             patch.setattr(product_vectors, "BgeReranker", lambda _: reranker)
@@ -487,6 +493,7 @@ def test_bge_product_reranking(
             assert output["mode"] == "rerank"
             assert output["score_type"] == "cross_encoder_logit"
             assert output["reranker_version"] == reranker.version
+            assert len(output["items"]) == 2
             assert output["items"][0]["product"]["title"] == preferred_title
 
             patch.setattr(product_vectors, "BgeReranker", BgeReranker)
@@ -499,5 +506,6 @@ def test_bge_product_reranking(
     print(f"BGE reranker CPU/FP32: {reranker.version}, SHA-256 verified, torch={torch.__version__}")
     print(f"Raw Milvus RRF: {[(row['product']['title'], row['score']) for row in raw]}")
     print(f"Cross-encoder top 2: {[(row['product']['title'], row['score']) for row in ranked]}")
+    print(f"Negation challenge: {[(row['product']['title'], row['score']) for row in challenge]}")
     print("MySQL filters: US/USD 3995 only; over budget and unknown price: no hits")
     print("Missing reranker snapshot: CLI exit 1, explicit error, no fallback output")
