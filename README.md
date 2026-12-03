@@ -80,7 +80,7 @@ uv run --locked python -m pipelines.import_catalog --fixture
 uv run --locked ruff check .
 uv run --locked ruff format --check .
 uv run --locked pytest
-uv run --locked pytest -m integration
+uv run --locked pytest -m "integration and not model_weights"
 ```
 
 在 `frontend/` 运行前端检查。E2E 使用构建产物和 Playwright 自带的 Chromium。
@@ -109,6 +109,13 @@ uv run --locked --extra bge python -m pipelines.product_vectors search --dataset
 
 集合名称绑定模型 revision 和编码配置，商品 ID 按数据版本和编码版本生成。对同一 MySQL 快照重新执行 `index` 会幂等写入。查询前会核对覆盖行数，索引缺失或存在未完成的写入时，命令会提示重新建索引。返回的商品明细从 MySQL 批量取回。
 
-真实 Milvus 集成测试使用明确标注的手工向量和独立测试集合。运行 `uv run --locked pytest -m integration tests/test_product_vectors_integration.py -rP` 即可复验两路召回、RRF 和过滤，测试不下载 BGE-M3 权重。
+常规集成测试使用明确标注的手工向量和独立测试集合，可以离线复验两路召回、RRF 和过滤。固定 BGE-M3 权重另用以下两个命令验证。第一条仅需 CPU 和权重缓存或 Hugging Face 访问。第二条需要已迁移的测试 MySQL 和运行中的 Milvus，会导入构造商品并建立独立测试集合。
 
-[项目设计](docs/GlobalScout_AI_Design.md) · [W1 进度与验证记录](docs/progress.md)
+```powershell
+uv run --locked --extra bge pytest -m model_weights -k cpu_encoding -rP
+uv run --locked --extra bge pytest -m model_weights -k product_retrieval -rP
+```
+
+CPU 用例核对模型权重 SHA-256、FP32、dense 维度和 learned sparse 输出。检索用例验证同一快照重复建索引、两路召回、RRF 分数、价格边界与缺失价格。GitHub Actions 中可手动运行 **BGE-M3 CPU and Milvus** 工作流。
+
+[项目设计](docs/GlobalScout_AI_Design.md) · [进度与验证记录](docs/progress.md)

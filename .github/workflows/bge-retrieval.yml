@@ -1,0 +1,61 @@
+name: BGE-M3 CPU and Milvus
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/bge-retrieval.yml
+      - backend/app/rag/**
+      - backend/app/services/product_search.py
+      - backend/pipelines/fixtures/synthetic_pet_catalog.json
+      - backend/tests/test_product_vectors_integration.py
+      - backend/uv.lock
+      - compose.yaml
+
+permissions:
+  contents: read
+
+jobs:
+  bge-retrieval:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      MYSQL_PASSWORD: ci-app-${{ github.run_id }}
+      MYSQL_ROOT_PASSWORD: ci-root-${{ github.run_id }}
+      MINIO_ROOT_USER: ciminio
+      MINIO_ROOT_PASSWORD: ci-minio-${{ github.run_id }}
+      UV_PYTHON_PREFERENCE: only-managed
+      HF_HUB_DISABLE_IMPLICIT_TOKEN: "1"
+      HF_HUB_DISABLE_PROGRESS_BARS: "1"
+      HF_HUB_ETAG_TIMEOUT: "15"
+      HF_HUB_DOWNLOAD_TIMEOUT: "90"
+      OMP_NUM_THREADS: "2"
+      MKL_NUM_THREADS: "2"
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+        with:
+          version: "0.13.12"
+      - name: Install locked CPU dependencies
+        working-directory: backend
+        run: uv sync --locked --extra bge
+      - name: Verify fixed BGE-M3 weights and CPU encoding
+        working-directory: backend
+        run: uv run --locked --extra bge pytest -m model_weights -k cpu_encoding -rP
+      - name: Start MySQL and Milvus
+        run: docker compose up -d --wait --wait-timeout 180 mysql milvus
+      - name: Apply MySQL migrations
+        working-directory: backend
+        run: uv run --locked --extra bge alembic upgrade head
+      - name: Verify real model vectors with Milvus
+        working-directory: backend
+        env:
+          HF_HUB_OFFLINE: "1"
+        run: uv run --locked --extra bge pytest -m model_weights -k product_retrieval -rP
+      - name: Print service state on failure
+        if: failure()
+        run: docker compose ps -a
+      - name: Stop services
+        if: always()
+        run: docker compose down

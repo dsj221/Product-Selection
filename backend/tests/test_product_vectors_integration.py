@@ -3,6 +3,7 @@ import json
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import replace
+from hashlib import file_digest
 from pathlib import Path
 from uuid import uuid4
 
@@ -19,14 +20,31 @@ from app.rag.collections import (
     ProductVectorIndex,
     product_vector_id,
 )
-from app.rag.embeddings import DENSE_DIMENSION, EmbeddingPair
+from app.rag.embeddings import (
+    BGE_MODEL,
+    BGE_REVISION,
+    DENSE_DIMENSION,
+    BgeM3Embedder,
+    EmbeddingPair,
+)
 from app.rag.filters import ProductFilters
-from app.rag.hybrid_retriever import search_product_vectors
+from app.rag.hybrid_retriever import SearchMode, search_product_vectors
 from app.rag.milvus_client import milvus_connection
-from app.services.product_search import index_product_snapshot, search_product_snapshot
+from app.schemas.catalog import DatasetProvenance
+from app.services.product_search import (
+    hydrate_hits,
+    index_product_snapshot,
+    search_product_snapshot,
+)
 from pipelines.import_catalog import FIXTURE_PATH, load_bundle, run_import
 
 FIXTURE = Path(__file__).with_name("fixtures") / "synthetic_product_vectors.json"
+FEEDER_QUERY = "慢食喂食器"
+BGE_WEIGHT_DIGESTS = {
+    "pytorch_model.bin": "b5e0ce3470abf5ef3831aa1bd5553b486803e83251590ab7ff35a117cf6aad38",
+    "sparse_linear.pt": "45c93804d2142b8f6d7ec6914ae23a1eee9c6a1d27d83d908a20d2afb3595ad9",
+    "colbert_linear.pt": "19bfbae397c2b7524158c919d0e9b19393c5639d098f0a66932c91ed8f5f9abb",
+}
 
 
 def _embedding(prefix: Sequence[float], sparse: dict[int, float]) -> EmbeddingPair:
@@ -185,3 +203,129 @@ def test_catalog_to_milvus_to_mysql_round_trip() -> None:
     print(
         "Real MySQL -> Milvus -> MySQL: indexed 3 synthetic products and hydrated the filtered hit"
     )
+
+
+@pytest.mark.integration
+@pytest.mark.model_weights
+def test_bge_cpu_encoding() -> None:
+    import torch
+    from huggingface_hub import snapshot_download
+
+    bundle, _ = load_bundle(FIXTURE_PATH)
+    assert bundle.dataset.source_kind == "synthetic"
+    embedder = BgeM3Embedder(Settings())
+    pairs = embedder.encode([*(product.title for product in bundle.products), FEEDER_QUERY])
+    snapshot = Path(snapshot_download(BGE_MODEL, revision=BGE_REVISION, local_files_only=True))
+    for filename, expected in BGE_WEIGHT_DIGESTS.items():
+        with (snapshot / filename).open("rb") as weights:
+            assert file_digest(weights, "sha256").hexdigest() == expected, filename
+    assert embedder.model is not None
+    parameters = list(embedder.model.model.parameters())
+    assert parameters and all(param.device.type == "cpu" for param in parameters)
+    assert all(param.dtype == torch.float32 for param in parameters)
+    for pair in pairs:
+        assert len(pair.dense) == DENSE_DIMENSION
+        assert sum(value**2 for value in pair.dense) == pytest.approx(1.0)
+        assert pair.sparse
+    assert len({pair.dense for pair in pairs}) == len(pairs)
+    assert len({frozenset(pair.sparse.items()) for pair in pairs}) == len(pairs)
+    print(
+        f"BGE-M3 CPU/FP32: {embedder.version}, torch={torch.__version__}, "
+        f"{len(pairs)} x {DENSE_DIMENSION} dense, sparse terms "
+        f"{[len(pair.sparse) for pair in pairs]}, SHA-256 verified for all three weight files"
+    )
+
+
+@pytest.mark.integration
+@pytest.mark.model_weights
+def test_bge_product_retrieval() -> None:
+    embedder = BgeM3Embedder(Settings())
+    bundle, checksum = load_bundle(FIXTURE_PATH)
+    version = bundle.dataset.version
+    base = ProductFilters(dataset_version=version)
+    us_feeders = ProductFilters(
+        dataset_version=version,
+        category="喂食与饮水",
+        marketplace="US",
+        currency="USD",
+        min_price_minor=3995,
+        max_price_minor=3995,
+    )
+    above_budget = us_feeders.model_copy(update={"min_price_minor": 0, "max_price_minor": 3994})
+    ca_feeders = ProductFilters(
+        dataset_version=version, category="喂食与饮水", marketplace="CA", currency="CAD"
+    )
+    unknown_price = ca_feeders.model_copy(update={"max_price_minor": 5000})
+    modes: tuple[SearchMode, ...] = ("dense", "sparse", "hybrid")
+
+    async def run(index: ProductVectorIndex) -> None:
+        await run_import(bundle, checksum)
+        engine = create_mysql_engine(Settings())
+        try:
+            async with AsyncSession(engine) as session:
+                dataset = await find_dataset(session, version)
+                assert dataset is not None
+                assert DatasetProvenance.from_record(dataset).source_kind == "synthetic"
+                assert await index_product_snapshot(session, dataset, index, embedder) == 3
+                assert await index_product_snapshot(session, dataset, index, embedder) == 3
+                (query,) = await asyncio.to_thread(embedder.encode, [FEEDER_QUERY])
+                lists = {
+                    mode: await asyncio.to_thread(search_product_vectors, index, query, base, mode)
+                    for mode in modes
+                }
+                ranks: dict[int, float] = {}
+                for mode in ("dense", "sparse"):
+                    for rank, hit in enumerate(lists[mode], 1):
+                        ranks[hit.product_id] = ranks.get(hit.product_id, 0) + 1 / (
+                            index.settings.retrieval_rrf_k + rank
+                        )
+                fused = lists["hybrid"]
+                assert {hit.product_id for hit in fused} == ranks.keys()
+                assert [hit.score for hit in fused] == pytest.approx(
+                    sorted(ranks.values(), reverse=True)
+                )
+                for hit in fused:
+                    assert hit.score == pytest.approx(ranks[hit.product_id])
+
+                for mode in modes:
+                    matches = await hydrate_hits(session, dataset.id, lists[mode], base)
+                    assert matches[0]["product"]["marketplace"] in {"US", "CA"}
+                    assert matches[0]["product"]["category"] == "喂食与饮水"
+                    eligible = await asyncio.to_thread(
+                        search_product_vectors, index, query, us_feeders, mode
+                    )
+                    assert len(eligible) == 1
+                    filtered = await hydrate_hits(session, dataset.id, eligible, us_feeders)
+                    assert [item["product"]["title"] for item in filtered] == ["慢食喂食器 · 样例"]
+                    assert filtered[0]["product"]["price"] == "39.95"
+                    assert (
+                        await asyncio.to_thread(
+                            search_product_vectors, index, query, above_budget, mode
+                        )
+                        == []
+                    )
+                    assert (
+                        len(
+                            await asyncio.to_thread(
+                                search_product_vectors, index, query, ca_feeders, mode
+                            )
+                        )
+                        == 1
+                    )
+                    assert (
+                        await asyncio.to_thread(
+                            search_product_vectors, index, query, unknown_price, mode
+                        )
+                        == []
+                    )
+                    observed = [
+                        f"{item['product']['title']} ({item['product']['marketplace']})"
+                        for item in matches
+                    ]
+                    print(f"{mode}: {observed}; filtered: US/USD 3995; over budget/unknown: []")
+        finally:
+            await engine.dispose()
+
+    with temporary_index(embedder.version) as index:
+        asyncio.run(run(index))
+    print(f"Real Milvus: indexed 3 synthetic products twice from {version}; RRF scores verified")

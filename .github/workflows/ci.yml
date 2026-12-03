@@ -43,7 +43,7 @@ jobs:
           uv run --locked alembic check
       - name: Test real MySQL, Redis and Milvus
         working-directory: backend
-        run: uv run --locked pytest -m integration -rP
+        run: uv run --locked pytest -m "integration and not model_weights" -rP
       - name: Print service state on failure
         if: failure()
         run: docker compose ps -a

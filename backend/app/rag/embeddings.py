@@ -1,6 +1,7 @@
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from math import isfinite
+from pathlib import Path
 from typing import Protocol
 
 from app.config import Settings
@@ -83,22 +84,31 @@ class BgeM3Embedder:
                 "Install the locked BGE extra with uv sync --locked --extra bge"
             ) from exc
 
-        snapshot = snapshot_download(
-            BGE_MODEL,
-            revision=BGE_REVISION,
-            allow_patterns=[
-                "config.json",
-                "pytorch_model.bin",
-                "sparse_linear.pt",
-                "colbert_linear.pt",
-                "sentencepiece.bpe.model",
-                "special_tokens_map.json",
-                "tokenizer.json",
-                "tokenizer_config.json",
-            ],
+        snapshot = Path(
+            snapshot_download(
+                BGE_MODEL,
+                revision=BGE_REVISION,
+                allow_patterns=[
+                    "config.json",
+                    "pytorch_model.bin",
+                    "sparse_linear.pt",
+                    "colbert_linear.pt",
+                    "sentencepiece.bpe.model",
+                    "special_tokens_map.json",
+                    "tokenizer.json",
+                    "tokenizer_config.json",
+                ],
+            )
         )
+        # FlagEmbedding initializes both heads randomly if either head file is missing.
+        for filename in ("pytorch_model.bin", "sparse_linear.pt", "colbert_linear.pt"):
+            weight = snapshot / filename
+            if not weight.is_file() or weight.stat().st_size == 0:
+                raise EmbeddingUnavailable(
+                    f"BGE-M3 snapshot is missing required weights: {filename}"
+                )
         return BGEM3FlagModel(
-            snapshot,
+            str(snapshot),
             devices="cpu",
             use_fp16=False,
             normalize_embeddings=True,

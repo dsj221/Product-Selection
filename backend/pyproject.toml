@@ -49,4 +49,7 @@ select = ["E", "F", "I", "UP", "B"]
 testpaths = ["tests"]
 pythonpath = ["."]
 addopts = "-m 'not integration'"
-markers = ["integration: requires real services and, for catalog import, an upgraded MySQL schema"]
+markers = [
+    "integration: requires real services or model weights",
+    "model_weights: requires the pinned BGE-M3 weights and the bge extra",
+]
