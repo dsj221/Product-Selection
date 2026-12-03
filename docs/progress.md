@@ -108,3 +108,27 @@ Dashboard 横幅使用内置 imagegen 生成，交付文件为 `frontend/src/ass
 ### 后续待办
 
 - 完成固定 BGE-M3 权重的 CPU 编码冒烟，使用真实模型输出验证索引和检索，再按设计推进精排、搜索 API、前端接入和评测基线。真实宠物用品样本沿用 W2 的权限核验流程。
+
+## W3 · 固定 BGE-M3 权重与真实 Milvus 验收 · 2026-12-03
+
+### 已交付
+
+- 增加独立的 **BGE-M3 CPU and Milvus** 工作流。先在 CPU 上验证模型权重和编码输出，再以离线模型缓存运行真实 MySQL 和 Milvus 检索验收。常规 CI 继续跑无需下载模型的集成测试。
+- 模型加载与缓存校验共用同一份推理文件清单。加载前检查主模型和两个投影头文件，避免 FlagEmbedding 在投影头缺失时以随机权重继续。
+
+### 实际验证
+
+| 检查 | 命令或环境 | 结果 |
+| --- | --- | --- |
+| 固定权重与 CPU 编码 | CI 中的 `uv run --locked --extra bge pytest -m model_weights -k cpu_encoding -rP` | 1 项通过。使用 `BAAI/bge-m3` 修订 `5617a9f61b028005a4858fdac845db406aefb181`、FlagEmbedding 1.4.2、PyTorch 2.15.0+cpu，核对主权重与两个投影头的 SHA-256 和全部模型参数的 CPU/FP32 类型。3 个构造商品标题和 1 个查询生成 4 条归一化的 1024 维 dense 向量，learned sparse 非零词元数依次为 `[7, 8, 6, 5]` |
+| 真实 MySQL → Milvus → MySQL | CI 中的 `uv run --locked --extra bge pytest -m model_weights -k product_retrieval -rP` | 1 项通过。Milvus Standalone 2.6.26 使用真实模型输出，对 3 件构造商品建索引两次，覆盖数均为 3。查询「慢食喂食器」时，dense、sparse、RRF 均按加拿大站、美国站顺序返回两件样例，RRF 分数逐条用两路名次复算通过 |
+| 价格与属性过滤 | 上述真实模型检索用例 | 类目「喂食与饮水」、美国站、USD、价格下限和上限均为 3995 美分时，三种模式均只命中美国站样例，回表价格为 39.95 美元。将上限降至 3994 美分时无结果。加拿大站样例在仅有类目、站点和币种约束时可召回，加上价格上限后被排除 |
+| 常规回归 | 本机与 CI 的 Ruff、pytest、actionlint，CI 的前端 lint、单测、生产构建和 E2E | Ruff 和本机工作流语法检查通过，26 项后端单测通过。常规 CI 的 5 项服务集成、2 项前端单测、9 项 Chromium E2E 和前端构建通过 |
+
+使用项目自建的 `fixture-pet-catalog-v1`。模型权重来自发布方的固定修订，商品和查询均为构造记录，结果用于验证检索链路和过滤行为。主权重 `pytorch_model.bin` 的实测 SHA-256 为 `b5e0ce3470abf5ef3831aa1bd5553b486803e83251590ab7ff35a117cf6aad38`。 [权重来源](https://huggingface.co/BAAI/bge-m3/tree/5617a9f61b028005a4858fdac845db406aefb181) · [构造商品](../backend/pipelines/fixtures/synthetic_pet_catalog.json) · [真实模型验收](https://github.com/dsj221/Product-Selection/actions/runs/47009422693) · [常规回归](https://github.com/dsj221/Product-Selection/actions/runs/47009422665)
+
+本机 Hugging Face 直连重试超时，备用下载主权重较慢。CI 完成固定权重编码和真实服务验收后停止了本机下载。本机仍无 Docker Engine。
+
+### 下一阶段验收标准
+
+- 在真实混合召回和 MySQL 回表之上接入固定版本的 BGE-Reranker-v2-m3，验证候选排序、TopK、硬条件保持以及模型不可用时的错误行为。搜索 API、前端和独立相关性评测按 W3 后续切片推进，真实宠物用品样本仍待授权。
