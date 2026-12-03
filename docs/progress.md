@@ -178,3 +178,24 @@ Dashboard 横幅使用内置 imagegen 生成，交付文件为 `frontend/src/ass
 ### 下一阶段验收标准
 
 - 商品中心接入搜索 API，在选定数据版本下验证搜索和筛选、分页、结果来源与分数、加载、空态、故障重试以及桌面和移动端布局。
+
+## W3 · 商品中心搜索验收 · 2026-12-03
+
+### 已交付
+
+- 商品中心在所选数据版本内调用 `POST /api/v1/products/search`。支持关键词、类目、站点、币种和价格范围。URL 保留搜索条件和页码，修改条件后回到第一页，从详情返回时恢复搜索结果所在页。
+- 搜索结果展示数据来源、版本、SHA-256 和精排分数，可展开查看模型版本。加载中显示占位，空结果提供调整筛选的提示。请求失败显示错误原因和可用的请求 ID，重试沿用已提交的条件。
+
+### 实际验证
+
+| 检查 | 命令或环境 | 结果 |
+| --- | --- | --- |
+| 构造响应与交互 | 本机 Edge 106，`npm run test:e2e -- --config=node_modules/.cache/globalscout-playwright-edge.mjs --workers=2` | 9 项通过，6 项依赖真实服务的用例在本机跳过。新增 375、1280、1440px 三项覆盖价格筛选校验、键盘提交、加载占位、503 后原条件重试、来源和正负分数、分页、详情返回、空态、清除搜索及页面无横向溢出 |
+| 真实浏览器搜索 | CI 中 `PRODUCT_SEARCH_E2E=1`、`npm run test:e2e -- --grep @search-live --workers=1` | Chromium 三个宽度各 1 项通过。真实 FastAPI、MySQL、Milvus 和固定 CPU 权重为 `fixture-w3-reranker-pets-v1` 建立 3 件构造商品的索引。迷宫碗排第一，第二页为定时喂食器。精确筛选 3995 美分仅命中迷宫碗，预算低于两件美国站样例时返回空态 |
+| 常规回归 | 本机与 CI 的 `npm run lint`、`npm run test`、`npm run build`，CI 的 Playwright 与后端测试 | 代码检查、生产构建、2 项前端单测和本机 `actionlint` 通过。CI 通过 12 项常规 Chromium 用例、35 项后端单测、5 项常规服务联调及 4 项固定模型验收 |
+
+本机无 Docker Engine。真实浏览器搜索在 CI 完成，加载和错误重试使用可重复的构造响应测试。真实宠物商品样本仍待授权，当前结果用于工程验收。 [浏览器真实服务记录](https://github.com/dsj221/Product-Selection/actions/runs/47017165159) · [常规回归](https://github.com/dsj221/Product-Selection/actions/runs/47017165074)
+
+### 下一阶段验收标准
+
+- 建立独立标注的商品检索评测集，固定数据版本、候选池与模型版本，实际对照关键词、dense、hybrid 和 hybrid + 精排，记录指标及已知否定描述误判。
