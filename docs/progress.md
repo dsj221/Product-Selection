@@ -132,3 +132,26 @@ Dashboard 横幅使用内置 imagegen 生成，交付文件为 `frontend/src/ass
 ### 下一阶段验收标准
 
 - 在真实混合召回和 MySQL 回表之上接入固定版本的 BGE-Reranker-v2-m3，验证候选排序、TopK、硬条件保持以及模型不可用时的错误行为。搜索 API、前端和独立相关性评测按 W3 后续切片推进，真实宠物用品样本仍待授权。
+
+## W3 · 商品候选 CPU 精排验收 · 2026-12-03
+
+### 已交付
+
+- `pipelines.product_vectors search --mode rerank` 执行 Milvus RRF 混合召回，批量读回 MySQL 商品和描述，复核类目、站点、币种及价格约束，再以 BGE-Reranker-v2-m3 对查询和商品文本配对打分。CPU 推理在线程中运行。
+- 输出包含精排模型版本和 `cross_encoder_logit` 分数类型。按 logit 降序排序，同分保留 RRF 顺序。最终 TopK 默认 10，可配置，最低 logit 阈值默认关闭。
+
+### 实际验证
+
+| 检查 | 命令或环境 | 结果 |
+| --- | --- | --- |
+| 固定权重与 CPU 推理 | CI 中的 `uv run --locked --extra bge pytest -m model_weights -k product_reranking -rP` | 1 项通过。以 PyTorch 2.15.0+cpu 和 Transformers 5.24.1 加载固定修订 `953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e`，核对参数的 CPU/FP32 类型及 `model.safetensors` 的 SHA-256 `d9e3e081faff1eefb84019509b2f5558fd74c1a05a2c7db22f74174fcedb5286` |
+| 排序与 TopK | 同一用例，真实 Milvus 2.6.26 和 MySQL（镜像 `mysql:8.4.13.1`），构造版本 `fixture-w3-reranker-pets-v1` | 查询带凸起迷宫结构的碗。RRF 返回迷宫碗、定时喂食器、猫用慢食碗。TopK 设为 2 后，精排返回迷宫碗（logit 3.0203）与定时喂食器（−6.8890），两者顺序一致。CLI 同样返回 2 条及版本、分数类型 |
+| 精排过滤 | 同一用例 | `Feeding`、美国站、USD 和精确 3995 美分只返回迷宫碗，MySQL 回表价格为 39.95 美元。上限 2994 美分无结果。加拿大站 CAD 样例的价格未知，带价格上限时被排除。单测验证 MySQL 回表不匹配的候选在打分前剔除 |
+| 模型不可用 | 同一用例，对精排快照下载注入缺失错误 | 有候选时 CLI 返回退出码 1，stderr 报告无法加载权重，stdout 无结果。过滤后无候选时直接返回空列表 |
+| 常规回归 | 本地 `uv run --locked ruff check .`、`uv run --locked ruff format --check .`、`uv run --locked pytest`、`actionlint` 和 CI | 27 项后端单测、5 项常规服务集成、3 项固定模型验收通过，前端 lint、构建、2 项单测和 9 项 Chromium E2E 通过 |
+
+构造样例中的否定反例可复现。查询「哪款喂食器能减慢狗吞咽干粮」时，描述明确写着不会减慢进食的定时喂食器获得 logit 4.4229，高于正确候选迷宫碗的 −0.3098。已保留此查询，供后续独立相关性评测。本机无 Docker Engine，真实模型与两项服务的验收在 CI 完成。 [模型发布方](https://huggingface.co/BAAI/bge-reranker-v2-m3) · [构造商品](../backend/tests/fixtures/synthetic_reranker_catalog.json) · [真实模型验收](https://github.com/dsj221/Product-Selection/actions/runs/47013378884) · [常规回归](https://github.com/dsj221/Product-Selection/actions/runs/47013378620)
+
+### 下一阶段验收标准
+
+- 搜索 API 复用召回与精排服务，验收版本、筛选、排序、空结果与依赖错误契约。随后接入搜索界面，并用独立标注样本测量精排效果。真实宠物用品样本仍待授权。
