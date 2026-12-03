@@ -154,4 +154,16 @@ CPU 用例核对模型权重 SHA-256、FP32、dense 维度和 learned sparse 输
 
 常规 Playwright 用例用明确标注的构造响应验证商品中心的加载、错误重试和分页。真实服务用例使用 `fixture-w3-reranker-pets-v1`。在测试库导入 `backend/tests/fixtures/synthetic_reranker_catalog.json` 并建立 Milvus 索引后，在已构建的 `frontend/` 中设置 `$env:PRODUCT_SEARCH_E2E = '1'`，再运行 `npm run test:e2e -- --grep @search-live --workers=1`。
 
+### 商品检索评测
+
+评测使用独立的构造商品版本 `fixture-w3-retrieval-benchmark-v1`，包含 25 件商品及 10 条英语和中文查询。相关性标注由 Codex 在运行前按商品文字编写，保存在独立文件中，尚无外部人工复核。每对查询与商品按直接满足、部分满足、无关或矛盾标为 2、1、0。标注文件中未列出的商品按 0 处理。 [构造商品](backend/evaluation/fixtures/product_retrieval_catalog.json) · [查询与标注](backend/evaluation/fixtures/product_retrieval_qrels.json)
+
+启动 MySQL 和 Milvus 并完成迁移后，从 `backend/` 运行以下命令。评测自动幂等导入构造版本，并使用专用集合建立索引。单独校验样例可运行 `uv run --locked python -m evaluation.product_retrieval --validate-only`。
+
+```powershell
+uv run --locked --extra bge python -m evaluation.product_retrieval --output w3-product-retrieval.json
+```
+
+四种方法共用整个商品池。关键词基线使用 BM25、简单英文切词和汉字双字切片。dense 和 hybrid 走 Milvus，精排复用 hybrid 的同一份候选。Recall@10 和 MRR 将等级 1 和 2 视为相关。NDCG@10 使用 `2^等级 − 1` 增益。MRR 在各方法最多 30 条的返回排名中计算。三个指标均对查询取等权平均。运行结果保存逐查询排名、指标、哈希、模型版本和 Git 提交。 [指标定义参考](https://ir-measur.es/en/latest/measures.html)
+
 [项目设计](docs/GlobalScout_AI_Design.md) · [进度与验证记录](docs/progress.md)

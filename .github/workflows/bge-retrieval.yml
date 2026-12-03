@@ -15,6 +15,7 @@ on:
       - backend/tests/fixtures/synthetic_reranker_catalog.json
       - backend/tests/test_product_vectors_integration.py
       - backend/uv.lock
+      - backend/evaluation/**
       - compose.yaml
       - frontend/src/api/http.js
       - frontend/src/components/ProductSearchForm.vue
@@ -73,6 +74,16 @@ jobs:
         env:
           HF_HUB_OFFLINE: "1"
         run: uv run --locked --extra bge pytest -m model_weights -k product_search_api -rP
+      - name: Measure four retrieval methods on the fixed synthetic benchmark
+        working-directory: backend
+        env:
+          HF_HUB_OFFLINE: "1"
+        run: uv run --locked --extra bge python -m evaluation.product_retrieval --output "$RUNNER_TEMP/w3-product-retrieval.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: w3-product-retrieval
+          path: ${{ runner.temp }}/w3-product-retrieval.json
+          if-no-files-found: error
       - name: Index synthetic products for browser search
         working-directory: backend
         env:

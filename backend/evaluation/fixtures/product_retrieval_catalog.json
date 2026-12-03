@@ -1,0 +1,212 @@
+{
+  "format_version": 1,
+  "dataset": {
+    "version": "fixture-w3-retrieval-benchmark-v1",
+    "name": "独立商品检索构造评测池",
+    "source_kind": "synthetic",
+    "license_note": "项目自建构造商品，仅用于检索工程评测。商品与属性均为虚构。"
+  },
+  "products": [
+    {
+      "platform": "fixture",
+      "marketplace": "US",
+      "platform_product_id": "FEED-MAZE",
+      "title": "Ridge puzzle bowl for dogs",
+      "category": "Feeding",
+      "description": "High partitions divide dry kibble into narrow pockets. Dogs that swallow too quickly pick up one bite at a time."
+    },
+    {
+      "platform": "fixture",
+      "marketplace": "US",
+      "platform_product_id": "FEED-SPIRAL",
+      "title": "Spiral slow feeder for large dogs",
+      "category": "Feeding",
+      "description": "A wide dry-food dish with winding raised ridges slows gulping. Food follows a spiral groove instead of filling small separate pockets."
+    },
+    {
+      "platform": "fixture",
+      "marketplace": "US",
+      "platform_product_id": "FEED-TIMER",
+      "title": "Automatic dog feeder for dry kibble with timer",
+      "category": "Feeding",
+      "description": "Drops an entire portion of dry kibble into an open tray. It does not slow down a dog that gulps dry kibble. The timer only schedules meals."
+    },
+    {
+      "platform": "fixture",
+      "marketplace": "US",
+      "platform_product_id": "FEED-KITTEN",
+      "title": "Slow feeder for kittens",
+      "category": "Feeding",
+      "description": "A small shallow silicone dish with a fish-shaped texture for kittens eating wet food."
+    },
+    {
+      "platform": "fixture",
+      "marketplace": "US",
+      "platform_product_id": "WATER-CERAMIC",
+      "title": "Ceramic cat drinking fountain",
+      "category": "Drinking",
+      "description": "Circulating water passes through a replaceable activated-carbon cartridge."
+    },
+    {
+      "platform": "fixture",
+      "marketplace": "US",
+      "platform_product_id": "WATER-STEEL",
+      "title": "Stainless steel fountain for cats",
+      "category": "Drinking",
+      "description": "Includes a changeable charcoal filter cartridge to keep recirculating drinking water fresh."
+    },
+    {
+      "platform": "fixture",
+      "marketplace": "US",
+      "platform_product_id": "WATER-BOWL",
+      "title": "Wide whisker-friendly water bowl",
+      "category": "Drinking",
+      "description": "A static ceramic dish. It has no pump or replaceable filter."
+    },
+    {
+      "platform": "fixture",
+      "marketplace": "US",
+      "platform_product_id": "GROOM-SLICKER",
+      "title": "长毛猫开结梳",
+      "category": "Grooming",
+      "description": "细软弯针穿过底绒，松开长毛猫的小毛结。梳头有圆珠保护。"
+    },
+    {
+      "platform": "fixture",
+      "marketplace": "US",
+      "platform_product_id": "GROOM-COMB",
+      "title": "长毛猫日常排梳",
+      "category": "Grooming",
+      "description": "圆头不锈钢两段齿，能梳理长毛与浮毛，适合小范围轻柔开结。"
+    },
+    {
+      "platform": "fixture",
+      "marketplace": "US",
+      "platform_product_id": "GROOM-CLIPPER",
+      "title": "Heavy-duty clipper for dogs",
+      "category": "Grooming",
+      "description": "Removes matted coats with vibrating steel blades. This unit is intended for medium dogs."
+    },
+    {
+      "platform": "fixture",
+      "marketplace": "US",
+      "platform_product_id": "GROOM-SILICONE",
+      "title": "Soft silicone dog bath brush",
+      "category": "Grooming",
+      "description": "Flexible silicone nubs loosen shedding hair on sensitive dogs during a bath. There are no blades or metal pins."
+    },
+    {
+      "platform": "fixture",
+      "marketplace": "US",
+      "platform_product_id": "GROOM-GLOVE",
+      "title": "Gentle dog grooming glove",
+      "category": "Grooming",
+      "description": "Rounded rubber tips lift surface fur during regular brushing without a cutting blade, mostly on short coats."
+    },
+    {
+      "platform": "fixture",
+      "marketplace": "US",
+      "platform_product_id": "TRAVEL-MESH",
+      "title": "Soft under-seat pet carrier",
+      "category": "Travel",
+      "description": "Flexible sides and 43 by 28 by 25 cm dimensions let the bag slide beneath many passenger seats. Mesh panels provide airflow."
+    },
+    {
+      "platform": "fixture",
+      "marketplace": "US",
+      "platform_product_id": "TRAVEL-HARD",
+      "title": "Rigid veterinary transport crate",
+      "category": "Travel",
+      "description": "A tall molded-plastic crate for car trips, 62 cm long. Too big to fit under most cabin seats."
+    },
+    {
+      "platform": "fixture",
+      "marketplace": "US",
+      "platform_product_id": "TRAVEL-COMPACT",
+      "title": "Compact compressible cabin carrier",
+      "category": "Travel",
+      "description": "Soft top compresses to 24 cm on shorter flights. Check the carrier's 42 by 28 cm footprint with the airline."
+    },
+    {
+      "platform": "fixture",
+      "marketplace": "US",
+      "platform_product_id": "TRAVEL-BOTTLE",
+      "title": "One-hand dog hiking water bottle",
+      "category": "Travel",
+      "description": "An integrated drinking trough serves a dog with one button. The leftover water drains back into a clip-on bottle."
+    },
+    {
+      "platform": "fixture",
+      "marketplace": "US",
+      "platform_product_id": "TRAVEL-BOWL",
+      "title": "Collapsible bowl with trail clip",
+      "category": "Travel",
+      "description": "A light foldable water basin clips to a leash. Carry a separate water bottle to fill it on walks."
+    },
+    {
+      "platform": "fixture",
+      "marketplace": "US",
+      "platform_product_id": "CLEAN-ENZYME",
+      "title": "Enzymatic urine odor remover",
+      "category": "Cleaning",
+      "description": "Live enzymes break down pet urine residue in carpet, removing the source of odors. Comes in a ready-to-use spray bottle."
+    },
+    {
+      "platform": "fixture",
+      "marketplace": "US",
+      "platform_product_id": "CLEAN-REFILL",
+      "title": "Pet stain enzyme refill concentrate",
+      "category": "Cleaning",
+      "description": "Mix with water and refill a spray container. The formula digests organic residues left by pet accidents."
+    },
+    {
+      "platform": "fixture",
+      "marketplace": "US",
+      "platform_product_id": "CLEAN-PERFUME",
+      "title": "Fresh linen pet odor perfume",
+      "category": "Cleaning",
+      "description": "Fragrance masks the smell of urine for a while. Contains no enzymes and does not digest urine residue."
+    },
+    {
+      "platform": "fixture",
+      "marketplace": "US",
+      "platform_product_id": "CLEAN-MAT",
+      "title": "双层蜂窝猫砂垫",
+      "category": "Cleaning",
+      "description": "放在猫砂盆出口，落砂通过蜂窝孔收进第二层，减少颗粒被带出。"
+    },
+    {
+      "platform": "fixture",
+      "marketplace": "US",
+      "platform_product_id": "CLEAN-BROOM",
+      "title": "短柄硅胶扫把",
+      "category": "Cleaning",
+      "description": "细密刮条清扫已经散落在地面的猫砂和毛发，适合门口或猫砂盆周围。"
+    },
+    {
+      "platform": "fixture",
+      "marketplace": "US",
+      "platform_product_id": "PLAY-BALL",
+      "title": "Dog treat-dispensing rubber ball",
+      "category": "Enrichment",
+      "description": "An adjustable opening releases dry kibble in small quantities when the dog rolls it."
+    },
+    {
+      "platform": "fixture",
+      "marketplace": "US",
+      "platform_product_id": "PLAY-LICK",
+      "title": "Textured lick mat for dogs",
+      "category": "Enrichment",
+      "description": "Smear soft treats over the grooves for a foraging session. Does not dispense dry kibble."
+    },
+    {
+      "platform": "fixture",
+      "marketplace": "US",
+      "platform_product_id": "REST-BED",
+      "title": "Machine-washable padded cat bed",
+      "category": "Comfort",
+      "description": "A fleece cushion for quiet indoor naps. The outer cover unzips for washing."
+    }
+  ],
+  "reviews": []
+}

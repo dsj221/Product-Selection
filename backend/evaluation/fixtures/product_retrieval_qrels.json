@@ -1,0 +1,110 @@
+{
+  "format_version": 1,
+  "benchmark_id": "w3-synthetic-product-retrieval-v1",
+  "dataset_version": "fixture-w3-retrieval-benchmark-v1",
+  "catalog_sha256": "3aa90e315b88bd6b11807704157bd9528f7c32106fc7e91f06a43a817c0bd60b",
+  "label_origin": "Codex-authored synthetic reference judgments fixed before inference; no external human review.",
+  "embedding_version": "bge-m3-5617a9f61b028005a4858fdac845db406aefb181-flag1.4.2-cls-fp32-l512-product-v1",
+  "reranker_version": "bge-reranker-v2-m3-953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e-fp32-l512",
+  "negation_case": {
+    "query_id": "dog-slow-negation",
+    "irrelevant_product_id": "FEED-TIMER"
+  },
+  "queries": [
+    {
+      "id": "dog-slow-negation",
+      "text": "Which pet feeder slows down a dog that gulps dry kibble?",
+      "grades": {
+        "FEED-MAZE": 2,
+        "FEED-SPIRAL": 2,
+        "FEED-TIMER": 0
+      },
+      "rationale": "Maze and spiral physically pace eating. The timer schedules meals and explicitly does not slow eating."
+    },
+    {
+      "id": "maze-pockets",
+      "text": "Which bowl has raised maze ridges that divide kibble into small pockets?",
+      "grades": {
+        "FEED-MAZE": 2,
+        "FEED-SPIRAL": 1
+      },
+      "rationale": "The maze has pockets. The spiral has ridges but one continuous groove."
+    },
+    {
+      "id": "replaceable-cat-fountain-filter",
+      "text": "A cat drinking fountain with a replaceable filter cartridge",
+      "grades": {
+        "WATER-CERAMIC": 2,
+        "WATER-STEEL": 2,
+        "WATER-BOWL": 0
+      },
+      "rationale": "Both fountains accept replaceable filters. A static bowl has no filter."
+    },
+    {
+      "id": "longhair-cat-detangle-zh",
+      "text": "长毛猫用的梳子，能解开打结的毛",
+      "grades": {
+        "GROOM-SLICKER": 2,
+        "GROOM-COMB": 1
+      },
+      "rationale": "开结梳用于长毛和小毛结。排梳可轻柔开结，但主要是日常理毛。"
+    },
+    {
+      "id": "sensitive-dog-grooming",
+      "text": "Soft dog brush without blades for sensitive skin",
+      "grades": {
+        "GROOM-SILICONE": 2,
+        "GROOM-GLOVE": 1,
+        "GROOM-CLIPPER": 0
+      },
+      "rationale": "The brush targets sensitive dogs. The glove is a gentle short-coat alternative. The clipper uses blades."
+    },
+    {
+      "id": "under-cabin-seat",
+      "text": "Soft carrier for a small pet that fits under an airplane cabin seat",
+      "grades": {
+        "TRAVEL-MESH": 2,
+        "TRAVEL-COMPACT": 2,
+        "TRAVEL-HARD": 0
+      },
+      "rationale": "Two soft carriers are designed for under-seat use. The rigid crate is oversized."
+    },
+    {
+      "id": "dog-water-on-hikes-zh",
+      "text": "给徒步遛狗补水的便携容器",
+      "grades": {
+        "TRAVEL-BOTTLE": 2,
+        "TRAVEL-BOWL": 1
+      },
+      "rationale": "饮水瓶自带储水和水槽。折叠碗可随身携带，但须另外携水。"
+    },
+    {
+      "id": "enzyme-urine-cleaning",
+      "text": "Remove pet urine odor with enzymes instead of covering it with fragrance",
+      "grades": {
+        "CLEAN-ENZYME": 2,
+        "CLEAN-REFILL": 1,
+        "CLEAN-PERFUME": 0
+      },
+      "rationale": "The spray digests urine residue. The concentrate needs preparation. The perfume only masks odor."
+    },
+    {
+      "id": "tracked-litter-zh",
+      "text": "减少被猫从猫砂盆带到地板上的猫砂",
+      "grades": {
+        "CLEAN-MAT": 2,
+        "CLEAN-BROOM": 1
+      },
+      "rationale": "蜂窝垫在出口截留猫砂。扫把仅能清扫已经带到地面的颗粒。"
+    },
+    {
+      "id": "kibble-play-dispenser",
+      "text": "A toy for a dog that releases pieces of dry kibble during play",
+      "grades": {
+        "PLAY-BALL": 2,
+        "PLAY-LICK": 0
+      },
+      "rationale": "The ball dispenses dry food. The lick mat holds spreadable food and explicitly does not dispense kibble."
+    }
+  ]
+}
