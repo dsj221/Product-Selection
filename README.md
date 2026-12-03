@@ -166,4 +166,12 @@ uv run --locked --extra bge python -m evaluation.product_retrieval --output w3-p
 
 四种方法共用整个商品池。关键词基线使用 BM25、简单英文切词和汉字双字切片。dense 和 hybrid 走 Milvus，精排复用 hybrid 的同一份候选。Recall@10 和 MRR 将等级 1 和 2 视为相关。NDCG@10 使用 `2^等级 − 1` 增益。MRR 在各方法最多 30 条的返回排名中计算。三个指标均对查询取等权平均。运行结果保存逐查询排名、指标、哈希、模型版本和 Git 提交。 [指标定义参考](https://ir-measur.es/en/latest/measures.html)
 
+## W4 评论 ABSA 输出与证据位置
+
+使用 `ReviewAbsaOutput.model_json_schema()` 获取结构，调用 `validate_review_absa(original, payload)` 验证结构化输出。每条评论返回 `aspects` 数组，每项包含 `aspect`、`normalized_aspect`、`sentiment`、`evidence`、`start`、`end` 和可空的 `severity`。隐式属性的 `aspect` 可为 `null`，无法确定的归一化标签或情感用 `unknown`，缺少可提取属性时使用空数组。严重程度仅用于负面，取 1–5，未标注时保留 `null`。
+
+`original` 使用完整的 `reviews.content` 原文。`start` 和 `end` 以 Python Unicode 码点计数，零起点且左闭右开。例如 `🐾毛发很好清理。` 的 `[1, 7)` 对应 `毛发很好清理`。校验要求 `0 <= start < end <= len(original)`，并逐字比较 `original[start:end]` 和 `evidence`。留存原文的空格、组合字符及换行可维持偏移。 [Python 字符串与切片](https://docs.python.org/3.12/library/stdtypes.html#text-sequence-type-str)
+
+在 `backend/` 运行 `uv run --locked pytest tests/test_review_absa.py -q` 可复验。样例为项目独立构造的评论与参考标注。 [样例文件](backend/evaluation/fixtures/review_absa_synthetic_v1.json)
+
 [项目设计](docs/GlobalScout_AI_Design.md) · [进度与验证记录](docs/progress.md)

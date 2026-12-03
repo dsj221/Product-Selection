@@ -1,0 +1,187 @@
+{
+  "format_version": 1,
+  "fixture_version": "w4-absa-synthetic-v1",
+  "source_kind": "synthetic",
+  "annotation_note": "Independent project-authored synthetic reviews and Codex reference annotations for schema and span checks. No model predictions or external human adjudication.",
+  "cases": [
+    {
+      "id": "english-mixed",
+      "language": "en",
+      "review": "  Clean-up takes seconds.\nThe motor is loud after midnight.  ",
+      "expected": {
+        "aspects": [
+          {
+            "aspect": "clean-up",
+            "normalized_aspect": "cleaning",
+            "sentiment": "positive",
+            "evidence": "Clean-up takes seconds.",
+            "start": 2,
+            "end": 25,
+            "severity": null
+          },
+          {
+            "aspect": "motor",
+            "normalized_aspect": "noise",
+            "sentiment": "negative",
+            "evidence": "The motor is loud after midnight.",
+            "start": 26,
+            "end": 59,
+            "severity": 3
+          }
+        ]
+      }
+    },
+    {
+      "id": "chinese-emoji",
+      "language": "zh",
+      "review": "🐾毛发很好清理，但卡扣容易松。",
+      "expected": {
+        "aspects": [
+          {
+            "aspect": "毛发清理",
+            "normalized_aspect": "cleaning",
+            "sentiment": "positive",
+            "evidence": "毛发很好清理",
+            "start": 1,
+            "end": 7,
+            "severity": null
+          },
+          {
+            "aspect": "卡扣",
+            "normalized_aspect": "latch_stability",
+            "sentiment": "negative",
+            "evidence": "卡扣容易松",
+            "start": 9,
+            "end": 14,
+            "severity": 2
+          }
+        ]
+      }
+    },
+    {
+      "id": "joined-emoji",
+      "language": "en",
+      "review": "👩🏽‍🔧 Fixing the latch took a minute. Fine, works as listed.",
+      "expected": {
+        "aspects": [
+          {
+            "aspect": "latch",
+            "normalized_aspect": "assembly",
+            "sentiment": "neutral",
+            "evidence": "Fixing the latch took a minute.",
+            "start": 5,
+            "end": 36,
+            "severity": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "combining-accent",
+      "language": "en",
+      "review": "The café-colored lid looks nice, but the café-colored bowl chips.",
+      "expected": {
+        "aspects": [
+          {
+            "aspect": "lid",
+            "normalized_aspect": "appearance",
+            "sentiment": "positive",
+            "evidence": "lid looks nice",
+            "start": 17,
+            "end": 31,
+            "severity": null
+          },
+          {
+            "aspect": "bowl",
+            "normalized_aspect": "durability",
+            "sentiment": "negative",
+            "evidence": "café-colored bowl chips",
+            "start": 41,
+            "end": 65,
+            "severity": 2
+          }
+        ]
+      }
+    },
+    {
+      "id": "repeat-exact-phrase",
+      "language": "en",
+      "review": "Quiet. After cleaning it again: quiet. Quiet.",
+      "expected": {
+        "aspects": [
+          {
+            "aspect": "quiet",
+            "normalized_aspect": "noise",
+            "sentiment": "positive",
+            "evidence": "Quiet.",
+            "start": 0,
+            "end": 6,
+            "severity": null
+          },
+          {
+            "aspect": "quiet",
+            "normalized_aspect": "noise",
+            "sentiment": "positive",
+            "evidence": "Quiet.",
+            "start": 39,
+            "end": 45,
+            "severity": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "crlf-and-unknown",
+      "language": "zh",
+      "review": "爪垫规格写着 8 cm。\r\n不知道“云纹层”有什么用。",
+      "expected": {
+        "aspects": [
+          {
+            "aspect": "爪垫规格",
+            "normalized_aspect": "size",
+            "sentiment": "neutral",
+            "evidence": "爪垫规格写着 8 cm。\r\n",
+            "start": 0,
+            "end": 14,
+            "severity": null
+          },
+          {
+            "aspect": "云纹层",
+            "normalized_aspect": "unknown",
+            "sentiment": "unknown",
+            "evidence": "不知道“云纹层”有什么用。",
+            "start": 14,
+            "end": 27,
+            "severity": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "no-attribute",
+      "language": "zh",
+      "review": "包裹已收到。",
+      "expected": {
+        "aspects": []
+      }
+    },
+    {
+      "id": "implicit-attribute",
+      "language": "en",
+      "review": "It stopped dispensing food on day two.",
+      "expected": {
+        "aspects": [
+          {
+            "aspect": null,
+            "normalized_aspect": "dispensing_reliability",
+            "sentiment": "negative",
+            "evidence": "It stopped dispensing food on day two.",
+            "start": 0,
+            "end": 38,
+            "severity": null
+          }
+        ]
+      }
+    }
+  ]
+}

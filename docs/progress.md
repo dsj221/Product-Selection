@@ -227,3 +227,24 @@ CI 使用 `uv run --locked --extra bge python -m evaluation.product_retrieval --
 ### 下一阶段验收标准
 
 - W4 建立评论 ABSA 输出结构和原文位置验证，以独立评论标注验证属性、情感及证据片段。后续在取得许可并完成独立人工复核后，扩充商品检索评测集，继续跟踪否定误判。
+
+## W4 · 评论 ABSA 输出与原文位置校验 · 2026-12-03
+
+### 已交付
+
+- 新增 Pydantic ABSA 输出结构，单条评论可包含多个属性。保留显式与隐式属性、正面、中性、负面、未知情感、未知归一化标签及空数组。严重程度仅用于负面，接受 1–5 或空值。
+- `validate_review_absa` 使用原始评论验证 `0 <= start < end <= len(original)` 与 `original[start:end] == evidence`。偏移从 0 开始，使用 Python Unicode 码点和左闭右开区间。越界和原文不匹配分别返回可区分的错误码及位置。
+
+### 实际验证
+
+| 检查 | 命令 | 结果 |
+| --- | --- | --- |
+| 独立构造评论与证据校验 | `uv run --locked pytest tests/test_review_absa.py -q` | 30 项通过。8 条评论的 12 段标注证据逐字匹配，覆盖 5 条正面、2 条中性、4 条负面、1 条未知属性情感记录，以及同一短语的两处位置、隐式属性和无属性结果 |
+| Unicode 与非法输出 | 同一专项测试 | 保留前后空格、LF 与 CRLF、中文、emoji 及组合字符。拒绝越界、错位、UTF-8 字节偏移、UTF-16 单元偏移、改变原文的清洗或归一化，以及非法情感和严重度 |
+| 后端回归 | `uv run --locked ruff check .`、`uv run --locked ruff format --check .`、`uv run --locked pytest` | Ruff 与格式检查通过，69 项单测通过 |
+
+样例版本 `w4-absa-synthetic-v1`，SHA-256 为 `bca1b783b91b670f92b28e6e3324f059a3bfddff9a11ca6fa31e1b799a1396f3`。评论与标注由 Codex 独立构造，尚无外部人工复核。本切片的校验可离线运行。模型抽取准确率和真实评论上的表现仍待评测。 [复验说明](../README.md#w4-评论-absa-输出与证据位置) · [样例文件](../backend/evaluation/fixtures/review_absa_synthetic_v1.json)
+
+### 下一阶段验收标准
+
+- 接入可配置的 LLM adapter，使用同一输出结构和原文校验。以独立人工复核的评论标注验证抽取、情感与证据对齐，并记录实际准确率和错误样例。
